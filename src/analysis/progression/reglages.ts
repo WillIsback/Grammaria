@@ -7,7 +7,6 @@
  * cycle de vie des règles, ce sont des choix de départ, à ajuster sur des
  * données réelles.
  */
-import { REGLE_ORTHOGRAPHE } from "../regles/seuils";
 
 export const PROGRESSION = {
   /** Nombre de semaines affichées dans les graphiques (semaine en cours comprise). */
@@ -55,10 +54,9 @@ export const PROGRESSION = {
   /** Règles les plus fréquentes affichées (fautes des semaines affichées). */
   reglesFrequentesMax: 8,
   /**
-   * Règle des fautes de frappe : listée parmi les règles fréquentes sous un
-   * libellé à part (`libelleOrthographe`), mais toujours hors du cycle.
+   * Libellé de la règle des fautes de frappe (`REGLE_ORTHOGRAPHE`) : listée
+   * parmi les règles fréquentes, mais toujours hors du cycle.
    */
-  regleOrthographe: REGLE_ORTHOGRAPHE,
   libelleOrthographe: "Fautes de frappe",
 
   /**

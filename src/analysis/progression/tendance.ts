@@ -36,7 +36,6 @@ export function choisirTendance(
   for (const r of mesure.suivies) {
     if (!duTexte.has(r.ruleKey) || !r.suffisant) continue;
     if (r.evolution === null || r.evolution >= 0) continue;
-    if (r.avant.taux === null || r.depuis.taux === null) continue;
     if (!meilleure || r.evolution < (meilleure.evolution ?? 0)) meilleure = r;
   }
   if (!meilleure) return null;

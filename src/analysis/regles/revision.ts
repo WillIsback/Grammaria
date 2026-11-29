@@ -14,7 +14,7 @@
  */
 import { FICHES } from "../fiches";
 import { peutSolliciter, type RuleState } from "./cycle";
-import type { FormeChoix } from "./intervention";
+import { deuxFormes, type InterventionChoix } from "./intervention";
 import { JOUR_MS, SEUILS, type Seuils } from "./seuils";
 
 /** Phrase à trou : `avant` + forme + `apres`. */
@@ -80,17 +80,14 @@ export const EXEMPLES_REVISION: Record<string, readonly ExempleRevision[]> = {
   ],
 };
 
-/** Question choisie par la logique pure, avant que le journal lui donne son identifiant. */
-export interface RevisionProposee {
-  ruleKey: string;
-  titre: string;
-  /** Affichée quand la mauvaise forme est cliquée. */
-  explication: string;
-  avant: string;
-  apres: string;
-  /** Les deux formes, déjà dans l'ordre d'affichage (aléatoire). */
-  formes: [FormeChoix, FormeChoix];
-}
+/**
+ * Question choisie par la logique pure, avant que le journal lui donne son
+ * identifiant : les mêmes champs que le choix à deux formes, sur une phrase d'exemple.
+ */
+export type RevisionProposee = Pick<
+  InterventionChoix,
+  "ruleKey" | "titre" | "explication" | "avant" | "apres" | "formes"
+>;
 
 /** Question de révision telle que l'envoie le serveur. */
 export interface QuestionRevision extends RevisionProposee {
@@ -136,8 +133,6 @@ export function choisirRevision(
 
   const exemples = EXEMPLES_REVISION[regle.ruleKey];
   const exemple = exemples[Math.min(Math.floor(random() * exemples.length), exemples.length - 1)];
-  const bonne: FormeChoix = { texte: exemple.bonne, correcte: true };
-  const mauvaise: FormeChoix = { texte: exemple.mauvaise, correcte: false };
   const fiche = FICHES[regle.ruleKey];
   return {
     ruleKey: regle.ruleKey,
@@ -145,6 +140,6 @@ export function choisirRevision(
     explication: fiche.astuce,
     avant: exemple.avant,
     apres: exemple.apres,
-    formes: random() < 0.5 ? [bonne, mauvaise] : [mauvaise, bonne],
+    formes: deuxFormes(exemple.bonne, exemple.mauvaise, random),
   };
 }

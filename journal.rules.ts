@@ -2,6 +2,7 @@ import type { AnswerResult } from "./api/deps.ts";
 import { estConflit, type JournalDriver, type Query, type Statement } from "./journal.driver.ts";
 import type { Analysis } from "./src/analysis/analyze.ts";
 import { FICHES, type Fiche, libelleSansFiche } from "./src/analysis/fiches.ts";
+import { apres } from "./src/analysis/nombres.ts";
 import {
   appliquerEvenement,
   entreDansLeCycle,
@@ -522,18 +523,6 @@ export function planifierSuivi(
     indexChoix: rangChoix === null ? null : nombreEtats + rangChoix,
     evenements: etats.evenements,
   };
-}
-
-/** Première position de `valeurs` (triées) strictement supérieure à `x`. */
-function apres(valeurs: readonly number[], x: number): number {
-  let bas = 0;
-  let haut = valeurs.length;
-  while (bas < haut) {
-    const milieu = (bas + haut) >>> 1;
-    if (valeurs[milieu] <= x) bas = milieu + 1;
-    else haut = milieu;
-  }
-  return bas;
 }
 
 /** Lectures de la migration v0.2.0 → état des règles. */

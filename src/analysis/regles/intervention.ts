@@ -5,6 +5,7 @@
  * retient au plus une intervention (un choix à deux formes pour une règle
  * « travaillée », sinon une astuce), dans le respect du budget de friction.
  */
+import type { AnalyzedCorrection } from "../analyze";
 import { diffHunks } from "../diff";
 import { peutSolliciter, type RuleState } from "./cycle";
 import { SEUILS, type Seuils } from "./seuils";
@@ -60,13 +61,7 @@ export interface Reussite {
 }
 
 /** Passage corrigé sur lequel porte l'intervention. */
-export interface PassageCorrige {
-  /** Position dans le texte d'origine. */
-  start: number;
-  end: number;
-  avant: string;
-  apres: string;
-}
+export type PassageCorrige = Pick<AnalyzedCorrection, "start" | "end" | "avant" | "apres">;
 
 /** Règle fautive dans le texte courant, état à jour après la faute. */
 export interface Candidat {
@@ -93,6 +88,17 @@ function couperFin(texte: string, max: number): string {
   const coupe = texte.slice(0, max);
   const espace = coupe.lastIndexOf(" ");
   return `${espace > 0 ? coupe.slice(0, espace) : coupe} …`;
+}
+
+/** Les deux formes d'une question, dans un ordre tiré par `random` (valeur dans [0, 1[). */
+export function deuxFormes(
+  bonne: string,
+  mauvaise: string,
+  random: () => number,
+): [FormeChoix, FormeChoix] {
+  const juste: FormeChoix = { texte: bonne, correcte: true };
+  const fausse: FormeChoix = { texte: mauvaise, correcte: false };
+  return random() < 0.5 ? [juste, fausse] : [fausse, juste];
 }
 
 /**
@@ -161,9 +167,7 @@ export function construireChoix(
     compacter(original.slice(fin, finPhrase)).trimEnd(),
     seuils.choixContexteMax,
   );
-  const bonne: FormeChoix = { texte: corrigee, correcte: true };
-  const mauvaise: FormeChoix = { texte: fautive, correcte: false };
-  const formes: [FormeChoix, FormeChoix] = random() < 0.5 ? [bonne, mauvaise] : [mauvaise, bonne];
+  const formes = deuxFormes(corrigee, fautive, random);
   const masque =
     corrected === undefined ? null : positionDansCorrige(original, corrected, debut, fin, corrigee);
   return masque ? { avant, apres, formes, masque } : { avant, apres, formes };
