@@ -35,7 +35,7 @@ import {
   SCHEMA_REGLES,
   SELECT_LIBELLE,
   type Suivi,
-  vueRegles,
+  vueReglesLues,
 } from "./journal.rules.ts";
 import { type Analysis, REGLES_PAR_MOT } from "./src/analysis/analyze.ts";
 import type { BadgeAnnonce } from "./src/analysis/badges/vue.ts";
@@ -64,9 +64,6 @@ import type { QuestionRevision } from "./src/analysis/regles/revision.ts";
 import { JOUR_MS } from "./src/analysis/regles/seuils.ts";
 import { noteSur20 } from "./src/analysis/score.ts";
 import type { WeekSummary } from "./src/types.ts";
-
-export type { JournalDriver } from "./journal.driver.ts";
-export type { RuleHistoryEntry, RuleHistoryType, RuleView, Suivi } from "./journal.rules.ts";
 
 /**
  * Version du schéma, conservée dans `PRAGMA user_version` : 0 pour une base
@@ -473,11 +470,7 @@ export class Journal {
       ...REQUETES_LISTE,
       ...REQUETES_MESURE,
     ]);
-    const rules = vueRegles(
-      states as RuleState[],
-      dernieres as Parameters<typeof vueRegles>[1],
-      emplois as Parameters<typeof vueRegles>[2],
-    );
+    const rules = vueReglesLues([states, dernieres, emplois]);
     return choisirTendance(calculerMesure(entreeMesure(texts, mesure, rules)), ruleKeys);
   }
 
@@ -495,11 +488,7 @@ export class Journal {
       ...REQUETES_LISTE,
       ...REQUETES_MESURE,
     ]);
-    const rules = vueRegles(
-      states as RuleState[],
-      dernieres as Parameters<typeof vueRegles>[1],
-      emplois as Parameters<typeof vueRegles>[2],
-    );
+    const rules = vueReglesLues([states, dernieres, emplois]);
     return {
       ...calculerProgression(
         { texts: texts as LigneTexte[], faults: faults as LigneFaute[], rules },

@@ -45,15 +45,14 @@ export interface OptionsSimulation {
   graine: number;
   /** Premier jour simulé (midi, heure locale). */
   debut: number;
-  /** Fautes de frappe par texte, en moyenne. */
-  frappesParTexte?: number;
 }
 
 /** Corrige `jours` textes simulés dans `journal`. */
 export async function simuler(journal: Journal, options: OptionsSimulation): Promise<void> {
   const hasard = aleatoire(options.graine);
   const astuces = new Set<string>();
-  const lambda = options.frappesParTexte ?? 0.6;
+  // Fautes de frappe par texte, en moyenne.
+  const lambda = 0.6;
   for (let j = 0; j < options.jours; j++) {
     const date = new Date(options.debut + j * JOUR);
     // Pas de texte le week-end, et un jour ouvré sur dix sans texte.
