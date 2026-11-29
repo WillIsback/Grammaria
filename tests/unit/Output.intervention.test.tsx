@@ -320,6 +320,16 @@ describe.each([
       expect(screen.getByTestId("revision-retour").textContent).toContain("Bonne réponse");
     });
 
+    it("reste affichée pendant que le texte s'écrit, même si Copier est déjà utilisable", () => {
+      // Trouvé en QA : `isLoading` retombe dès le premier mot du modèle.
+      const p = { actionsInHeader, revision: QUESTION, outputText: "Hier, ils", isLoading: false };
+      const { rerender } = render(<Output {...props({ ...p, isWriting: true })} />);
+      expect(question()).not.toBeNull();
+      expect(screen.getByRole("button", { name: "Copier" })).toBeTruthy();
+      rerender(<Output {...props({ ...p, outputText: TEXTE, isWriting: false })} />);
+      expect(question()).toBeNull();
+    });
+
     it("n'affiche rien sans question", () => {
       render(<Output {...props({ actionsInHeader, outputText: "", isLoading: true })} />);
       expect(question()).toBeNull();

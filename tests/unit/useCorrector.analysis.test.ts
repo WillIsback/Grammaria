@@ -263,6 +263,38 @@ describe("useCorrector — texte préparé et troncature", () => {
       expect(result.current.revision).toBeNull();
     });
 
+    it("signale que le modèle écrit encore après le premier fragment, jusqu'au texte complet", async () => {
+      // Trouvé en QA : `isLoading` retombe dès le premier mot (Copier est alors
+      // utilisable). La question de révision a besoin d'un signal qui dure
+      // jusqu'à la fin de l'écriture.
+      globalThis.fetch = serveur(QUESTION) as unknown as typeof fetch;
+      const { correctText } = await import("../../src/utils/llm");
+      let terminer: (v: { text: string; duration: number }) => void = () => {};
+      vi.mocked(correctText).mockImplementation((_texte, _reglages, options) => {
+        options?.onText?.("Ils ont");
+        return new Promise((resolve) => {
+          terminer = resolve;
+        });
+      });
+      const { result } = renderHook(() => useCorrector());
+      await act(async () => {
+        result.current.setTextContent(ORIGINAL);
+      });
+      let fin: Promise<void> = Promise.resolve();
+      await act(async () => {
+        fin = result.current.handleCorrect();
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(result.current.outputText).toBe("Ils ont"));
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.isWriting).toBe(true);
+      await act(async () => {
+        terminer({ text: CORRECTED, duration: 42 });
+        await fin;
+      });
+      expect(result.current.isWriting).toBe(false);
+    });
+
     it("une panne de la question ne gêne pas la correction", async () => {
       const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
         if (url === "/api/check") return json({ matches: [] });

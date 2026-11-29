@@ -28,6 +28,7 @@ export function mockerApp(surcharges: () => Partial<Correcteur> = () => ({})) {
       },
       setSettings: vi.fn(),
       isLoading: false,
+      isWriting: false,
       isLoadingCorrections: false,
       error: null,
       errorDetails: null,
