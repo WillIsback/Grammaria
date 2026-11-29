@@ -5,7 +5,7 @@ import type { EtatCycle } from "../../analysis/regles/cycle";
 import { SEUILS } from "../../analysis/regles/seuils";
 import { useChargement } from "../../hooks/useChargement";
 import { fetchProgress, type Progression } from "../../services/progress";
-import { dateLongue, nombre } from "../../utils/format";
+import { dateLongue, nombre, pluriel } from "../../utils/format";
 import { MasteryRing, WeeklyChart } from "./charts";
 import { MesureAstuces } from "./MesureAstuces";
 import { boutonPrincipal, card, cardHint, cardTitle, discret } from "./styles";
@@ -71,9 +71,6 @@ const TENDANCES: Record<Tendance, { symbole: string; texte: string; ton: string 
   hausse: { symbole: "↑", texte: "en hausse", ton: "text-amber-700 dark:text-amber-300" },
   stable: { symbole: "→", texte: "stable", ton: "text-gray-600 dark:text-gray-300" },
 };
-
-const pluriel = (n: number, un: string, plusieurs = `${un}s`) =>
-  `${nombre(n, 0)} ${n > 1 ? plusieurs : un}`;
 
 /** Sous-titre d'un total : tout est dans les semaines affichées, ou une partie seulement. */
 const depuis = (total: number, periode: number, semaines: number) =>

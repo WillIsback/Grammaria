@@ -12,11 +12,25 @@ interface Props {
 }
 
 const BOX = "mb-3 px-3.5 py-2.5 rounded-xl border text-[13px] leading-relaxed";
-const NEUTRAL = `${BOX} bg-brand-50/70 border-brand-100 text-gray-700
+/** Boîtes de message près du bouton Copier, partagées avec la question de révision. */
+export const NEUTRAL = `${BOX} bg-brand-50/70 border-brand-100 text-gray-700
   dark:bg-brand-500/10 dark:border-brand-500/20 dark:text-gray-200`;
-const SUCCESS = `${BOX} bg-emerald-50/80 border-emerald-100 text-emerald-900
+export const SUCCESS = `${BOX} bg-emerald-50/80 border-emerald-100 text-emerald-900
   dark:bg-emerald-500/10 dark:border-emerald-500/20 dark:text-emerald-100`;
-const LABEL = "font-semibold text-gray-900 dark:text-white";
+export const LABEL = "font-semibold text-gray-900 dark:text-white";
+
+/** Le blanc d'une phrase à trou ; lu « … » par les lecteurs d'écran. */
+export function Trou() {
+  return (
+    <>
+      <span
+        className="inline-block w-8 mx-0.5 border-b-2 border-brand-500 align-baseline"
+        aria-hidden="true"
+      />
+      <span className="sr-only"> … </span>
+    </>
+  );
+}
 
 /**
  * Message discret affiché près du bouton Copier : question du choix à deux
@@ -34,11 +48,7 @@ export function InterventionMessage({ intervention, reussites, formeChoisie, que
       blocs.push(
         <p key="choix" id={questionId} className={NEUTRAL} data-testid="intervention-choix">
           <span className={LABEL}>Quelle forme est la bonne ?</span> « {intervention.avant}
-          <span
-            className="inline-block w-8 mx-0.5 border-b-2 border-brand-500 align-baseline"
-            aria-hidden="true"
-          />
-          <span className="sr-only"> … </span>
+          <Trou />
           {intervention.apres} »{" "}
           <span className="text-gray-500 dark:text-gray-400">
             Les deux boutons copient le texte corrigé.

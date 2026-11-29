@@ -14,12 +14,9 @@ import type {
   Periode,
   SyntheseGroupe,
 } from "../../analysis/progression/mesure";
-import { nombre } from "../../utils/format";
+import { nombre, pluriel } from "../../utils/format";
 import { ExportDialog } from "./ExportDialog";
 import { boutonSecondaire, card, cardHint, cardTitle, discret } from "./styles";
-
-const pluriel = (n: number, un: string, plusieurs = `${un}s`) =>
-  `${nombre(n, 0)} ${n > 1 ? plusieurs : un}`;
 
 /** « 3,5 » fautes pour 1 000 mots ; « – » sans mot. */
 const tauxTexte = (taux: number | null) => (taux === null ? "–" : nombre(taux));

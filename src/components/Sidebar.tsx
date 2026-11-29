@@ -146,7 +146,6 @@ export function Sidebar({ settings, setSettings, open, onClose, onPurged, hidden
                     tabIndex={0}
                     aria-checked={isSelected}
                     onKeyDown={(e) => handleKeyDown(index, e)}
-                    onClick={() => handleModeChange(key)}
                     className={`flex items-center gap-2.5 cursor-pointer px-3 py-2 rounded-xl text-sm font-medium transition-all duration-200
                       ${
                         isSelected

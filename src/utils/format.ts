@@ -13,3 +13,7 @@ export function dateLongue(at: number, avecAnnee = true): string {
     year: avecAnnee ? "numeric" : undefined,
   });
 }
+
+/** « 1 texte », « 3 textes » : nombre (sans décimale) suivi du nom accordé. */
+export const pluriel = (n: number, un: string, plusieurs = `${un}s`) =>
+  `${nombre(n, 0)} ${n > 1 ? plusieurs : un}`;
