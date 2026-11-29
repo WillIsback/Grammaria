@@ -13,7 +13,7 @@ import type { ServerSettings, SettingsUpdate } from "../../api/reglages";
 /**
  * Le gestionnaire d'API avec des dépendances factices : un journal
  * ASYNCHRONE (comme sur le bureau, où il passe par les commandes Rust), un
- * correcteur, des réglages, des mots valides et un modèle factices. Aucun
+ * correcteur, des réglages et un modèle factices. Aucun
  * serveur : on appelle directement `Request → Response`.
  */
 
@@ -113,7 +113,6 @@ function creer(overrides: Partial<DependancesApi> = {}, settings: Partial<Server
     ...settings,
   };
   const mises: SettingsUpdate[] = [];
-  let mots: string[] = [];
   let horloge = 1_000;
   const deps: DependancesApi = {
     journal,
@@ -128,13 +127,6 @@ function creer(overrides: Partial<DependancesApi> = {}, settings: Partial<Server
         mises.push(update);
         vue = { ...vue, ...update };
         return vue;
-      },
-    },
-    motsValides: {
-      lire: () => plusTard(mots),
-      async ajouter(word) {
-        if (!mots.includes(word)) mots = [...mots, word];
-        return mots;
       },
     },
     modele,
@@ -166,11 +158,17 @@ async function evenements(response: Response): Promise<Record<string, unknown>[]
 }
 
 describe("creerGestionnaire — routes hors API", () => {
-  it("renvoie null pour les fichiers statiques et les méthodes sans route", async () => {
+  it("renvoie null pour les fichiers statiques", async () => {
     const { traiter } = creer();
     expect(await traiter(requete("/"))).toBeNull();
     expect(await traiter(requete("/assets/app.js"))).toBeNull();
-    expect(await traiter(requete("/api/valid-words", { method: "DELETE" }))).toBeNull();
+  });
+
+  it("/api/valid-words n'est plus une route (retirée en 0.6.0)", async () => {
+    const { traiter } = creer();
+    expect(await traiter(requete("/api/valid-words"))).toBeNull();
+    expect(await traiter(post("/api/valid-words", { word: "Grammaria" }))).toBeNull();
+    expect(await traiter(requete("/api/valid-words", { method: "OPTIONS" }))).toBeNull();
   });
 });
 
@@ -416,7 +414,7 @@ describe("creerGestionnaire — journal asynchrone", () => {
   });
 });
 
-describe("creerGestionnaire — correcteur, mots valides et réglages", () => {
+describe("creerGestionnaire — correcteur et réglages", () => {
   it("POST /api/check valide le texte puis appelle le correcteur", async () => {
     const { traiter } = creer();
     expect((await traiter(post("/api/check", { text: "  " })))!.status).toBe(400);
@@ -432,21 +430,6 @@ describe("creerGestionnaire — correcteur, mots valides et réglages", () => {
     });
     expect((await traiter(post("/api/check", { text: "Bonjour." })))!.status).toBe(503);
     erreur.mockRestore();
-  });
-
-  it("/api/valid-words : ajout validé, une seule fois ; 500 si l'enregistrement échoue", async () => {
-    const { traiter } = creer();
-    expect((await traiter(post("/api/valid-words", { word: "1234" })))!.status).toBe(400);
-    await traiter(post("/api/valid-words", { word: " Grammaria " }));
-    const body = await (await traiter(post("/api/valid-words", { word: "Grammaria" })))!.json();
-    expect(body).toEqual({ words: ["Grammaria"] });
-
-    const enPanne = creer({
-      motsValides: { lire: () => [], ajouter: () => Promise.reject(new Error("disque plein")) },
-    });
-    const echec = (await enPanne.traiter(post("/api/valid-words", { word: "mot" })))!;
-    expect(echec.status).toBe(500);
-    expect(await echec.json()).toEqual({ error: "Failed to save word" });
   });
 
   it("PUT /api/settings valide avant d'appliquer, et refuse en lecture seule", async () => {

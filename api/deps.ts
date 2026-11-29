@@ -87,13 +87,6 @@ export interface ReglagesDeps {
   mettreAJour(update: SettingsUpdate): MaybePromise<ServerSettings>;
 }
 
-/** Mots ajoutés au dictionnaire par l'utilisateur. */
-export interface MotsValidesDeps {
-  lire(): MaybePromise<string[]>;
-  /** Ajoute un mot déjà validé, s'il est absent ; renvoie la liste à jour. Lève une erreur si l'enregistrement échoue. */
-  ajouter(word: string): MaybePromise<string[]>;
-}
-
 /**
  * Un fragment du flux du modèle. `content` : texte de la réponse, affiché.
  * `reasoning` : fragment de raisonnement, compté mais jamais affiché.
@@ -192,7 +185,6 @@ export interface DependancesApi {
   journal: JournalDeps;
   correcteur: CorrecteurDeps;
   reglages: ReglagesDeps;
-  motsValides: MotsValidesDeps;
   modele: ModeleDeps;
   options: OptionsGestionnaire;
 }

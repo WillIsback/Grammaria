@@ -3,7 +3,7 @@
 // le SDK OpenAI : les traces sont créées à la main par `api/handler.ts`.
 import "./telemetry.ts";
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import OpenAI from "openai";
 import { creerGestionnaire } from "./api/handler.ts";
@@ -26,8 +26,6 @@ import { downstreamHeaders, upstreamHeaders } from "./src/utils/upstream.ts";
  */
 
 const DIST_DIR = resolve(config.distDir || join(import.meta.dir, "dist"));
-const VALID_WORDS_PATH =
-  config.validWordsPath || join(import.meta.dir, "public", "data", "valid-words.json");
 
 // En mode bureau, les réglages du LLM saisis dans l'interface remplacent ceux
 // de l'environnement (chargés ici, avant la création du client).
@@ -93,21 +91,6 @@ function rejectForeignRequest(req: Request, url: URL): Response | null {
   return null;
 }
 
-function readValidWords(): string[] {
-  try {
-    const data = JSON.parse(readFileSync(VALID_WORDS_PATH, "utf-8"));
-    return data.words || [];
-  } catch {
-    return [];
-  }
-}
-
-function writeValidWords(words: string[]): void {
-  const tmpPath = `${VALID_WORDS_PATH}.tmp`;
-  writeFileSync(tmpPath, `${JSON.stringify({ words }, null, 2)}\n`);
-  renameSync(tmpPath, VALID_WORDS_PATH);
-}
-
 type LlmChunk = {
   choices?: Array<{
     delta?: { content?: string; reasoning_content?: string; reasoning?: string };
@@ -163,17 +146,6 @@ const gestionnaireApi = creerGestionnaire({
       const view = settings.update(update);
       connectLlm();
       return view;
-    },
-  },
-  motsValides: {
-    lire: readValidWords,
-    ajouter(word) {
-      const words = readValidWords();
-      if (!words.includes(word)) {
-        words.push(word);
-        writeValidWords(words);
-      }
-      return words;
     },
   },
   modele,
