@@ -11,12 +11,7 @@ import {
   settingsFileContent,
 } from "./api/reglages.ts";
 
-export {
-  normalizeTarget,
-  parseUpdate,
-  type LlmSettings,
-  type SettingsUpdate,
-} from "./api/reglages.ts";
+export { normalizeTarget } from "./api/reglages.ts";
 
 /**
  * Réglages du LLM modifiables depuis l'interface, en mode bureau uniquement.

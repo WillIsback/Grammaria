@@ -4,7 +4,6 @@ import { fetchModels, setCurrentModel } from "../utils/models";
 
 interface Props {
   currentModel: string;
-  onModelSelect: (model: string) => void;
   /** Change quand le serveur du modèle change : la liste est rechargée. */
   reloadKey?: number;
   /**
@@ -15,12 +14,7 @@ interface Props {
   awaitingTarget?: boolean;
 }
 
-export function ModelSelector({
-  currentModel,
-  onModelSelect,
-  reloadKey = 0,
-  awaitingTarget = false,
-}: Props) {
+export function ModelSelector({ currentModel, reloadKey = 0, awaitingTarget = false }: Props) {
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [loading, setLoading] = useState(!awaitingTarget);
   const [error, setError] = useState<string | null>(null);
@@ -43,11 +37,6 @@ export function ModelSelector({
     if (awaitingTarget) return;
     void loadModels();
   }, [loadModels, reloadKey, awaitingTarget]);
-
-  const handleSelect = (modelId: string) => {
-    setCurrentModel(modelId);
-    onModelSelect(modelId);
-  };
 
   return (
     <div className="pt-4 border-t border-gray-200/60 dark:border-gray-700/60">
@@ -97,7 +86,7 @@ export function ModelSelector({
               <button
                 type="button"
                 key={m.id}
-                onClick={() => handleSelect(m.id)}
+                onClick={() => setCurrentModel(m.id)}
                 className={`w-full flex items-center gap-2.5 cursor-pointer px-3 py-2 rounded-xl text-left transition-all duration-200
                   ${
                     isActive

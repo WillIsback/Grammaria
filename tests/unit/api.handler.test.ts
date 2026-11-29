@@ -13,7 +13,7 @@ import type { ServerSettings, SettingsUpdate } from "../../api/reglages";
 /**
  * Le gestionnaire d'API avec des dépendances factices : un journal
  * ASYNCHRONE (comme sur le bureau, où il passe par les commandes Rust), un
- * correcteur, des réglages, des mots valides et un modèle factices. Aucun
+ * correcteur, des réglages et un modèle factices. Aucun
  * serveur : on appelle directement `Request → Response`.
  */
 
@@ -34,11 +34,23 @@ function journalAsynchrone() {
       return plusTard({ intervention: null, reussites: [] });
     },
     period: (days) => plusTard({ days, average: 15 }),
+    trend: (ruleKeys) => {
+      appels.push(`trend:${ruleKeys.join(",")}`);
+      return plusTard(null);
+    },
     summary: (days) => plusTard({ days, rules: [] }),
     progress: () => plusTard({ empty: true }),
     exportBeta: (options) => plusTard({ format: "grammaria-beta", ...options }),
     rules: () => plusTard([{ state: "observee" as const }, { state: "acquise" as const }]),
     ruleEvents: (options) => plusTard([{ id: 1, ...options }]),
+    revision: () => {
+      appels.push("revision");
+      return plusTard(null);
+    },
+    answerRevision: (reviewId, correct) => {
+      appels.push(`answerRevision:${reviewId}:${correct}`);
+      return plusTard(choix);
+    },
     answerChoice: (choiceId, correct) => {
       appels.push(`answer:${choiceId}:${correct}`);
       return plusTard(choix);
@@ -101,7 +113,6 @@ function creer(overrides: Partial<DependancesApi> = {}, settings: Partial<Server
     ...settings,
   };
   const mises: SettingsUpdate[] = [];
-  let mots: string[] = [];
   let horloge = 1_000;
   const deps: DependancesApi = {
     journal,
@@ -116,13 +127,6 @@ function creer(overrides: Partial<DependancesApi> = {}, settings: Partial<Server
         mises.push(update);
         vue = { ...vue, ...update };
         return vue;
-      },
-    },
-    motsValides: {
-      lire: () => plusTard(mots),
-      async ajouter(word) {
-        if (!mots.includes(word)) mots = [...mots, word];
-        return mots;
       },
     },
     modele,
@@ -154,11 +158,17 @@ async function evenements(response: Response): Promise<Record<string, unknown>[]
 }
 
 describe("creerGestionnaire — routes hors API", () => {
-  it("renvoie null pour les fichiers statiques et les méthodes sans route", async () => {
+  it("renvoie null pour les fichiers statiques", async () => {
     const { traiter } = creer();
     expect(await traiter(requete("/"))).toBeNull();
     expect(await traiter(requete("/assets/app.js"))).toBeNull();
-    expect(await traiter(requete("/api/valid-words", { method: "DELETE" }))).toBeNull();
+  });
+
+  it("/api/valid-words n'est plus une route (retirée en 0.6.0)", async () => {
+    const { traiter } = creer();
+    expect(await traiter(requete("/api/valid-words"))).toBeNull();
+    expect(await traiter(post("/api/valid-words", { word: "Grammaria" }))).toBeNull();
+    expect(await traiter(requete("/api/valid-words", { method: "OPTIONS" }))).toBeNull();
   });
 });
 
@@ -198,7 +208,54 @@ describe("creerGestionnaire — journal asynchrone", () => {
     expect(body.week).toEqual({ days: 7, average: 15 });
     expect(body.intervention).toBeNull();
     expect(body.nouveauxBadges).toEqual([{ id: "premier-texte", titre: "Premier texte" }]);
-    expect(appels).toEqual(["record:1010:Ils on vu le film."]);
+    expect(appels).toEqual(["record:1010:Ils on vu le film.", "trend:PAIRE:on/ont"]);
+    expect(body.tendance).toBeNull();
+  });
+
+  it("POST /api/analyze joint la tendance de la règle quand le journal en donne une (issue #63)", async () => {
+    const { journal } = journalAsynchrone();
+    const tendance = {
+      ruleKey: "PAIRE:on/ont",
+      titre: "on / ont",
+      avant: 5,
+      depuis: 2,
+      motsParTaux: 1000,
+    };
+    journal.trend = () => plusTard(tendance);
+    const { traiter } = creer({ journal });
+    const response = (await traiter(
+      post("/api/analyze", {
+        original: "Ils on vu le film.",
+        corrected: "Ils ont vu le film.",
+        matches: [],
+      }),
+    )) as Response;
+    expect((await response.json()).tendance).toEqual(tendance);
+  });
+
+  it("ne demande pas de tendance pour un texte sans faute comptée", async () => {
+    const { traiter, appels } = creer();
+    await traiter(
+      post("/api/analyze", { original: "Tout va bien.", corrected: "Tout va bien.", matches: [] }),
+    );
+    expect(appels.some((a) => a.startsWith("trend"))).toBe(false);
+  });
+
+  it("une erreur de la tendance n'empêche pas l'analyse", async () => {
+    const { journal } = journalAsynchrone();
+    journal.trend = () => Promise.reject(new Error("panne"));
+    const erreur = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { traiter } = creer({ journal });
+    const response = (await traiter(
+      post("/api/analyze", {
+        original: "Ils on vu le film.",
+        corrected: "Ils ont vu le film.",
+        matches: [],
+      }),
+    )) as Response;
+    expect(response.status).toBe(200);
+    expect((await response.json()).tendance).toBeNull();
+    erreur.mockRestore();
   });
 
   it("une erreur des badges n'empêche pas l'analyse (même asynchrone)", async () => {
@@ -235,6 +292,84 @@ describe("creerGestionnaire — journal asynchrone", () => {
     const ok = (await traiter(post("/api/rules/answer", { choiceId: 3, correct: false })))!;
     expect(await ok.json()).toMatchObject({ recorded: true });
     expect(appels).toContain("answer:3:false");
+  });
+
+  describe("question de révision (issue #62)", () => {
+    const QUESTION = {
+      reviewId: 12,
+      ruleKey: "PAIRE:on/ont",
+      titre: "on / ont",
+      explication: "Remplacez par « avaient ».",
+      avant: "Les clients ",
+      apres: " confirmé leur venue.",
+      formes: [
+        { texte: "ont", correcte: true },
+        { texte: "on", correcte: false },
+      ],
+    };
+
+    it("GET /api/revision renvoie la question du journal, ou null", async () => {
+      const { journal } = journalAsynchrone();
+      const { traiter } = creer({ journal });
+      const vide = (await traiter(requete("/api/revision")))!;
+      expect(vide.status).toBe(200);
+      expect(await vide.json()).toEqual({ question: null });
+
+      journal.revision = () => plusTard(QUESTION as never);
+      const reponse = (await traiter(requete("/api/revision")))!;
+      expect(await reponse.json()).toEqual({ question: QUESTION });
+    });
+
+    it("GET /api/revision ne fait jamais échouer la correction : une panne donne null", async () => {
+      const { journal } = journalAsynchrone();
+      journal.revision = () => Promise.reject(new Error("panne"));
+      const erreur = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { traiter } = creer({ journal });
+      const reponse = (await traiter(requete("/api/revision")))!;
+      expect(reponse.status).toBe(200);
+      expect(await reponse.json()).toEqual({ question: null });
+      erreur.mockRestore();
+    });
+
+    it("POST /api/revision/answer : 400, 404, 409 puis réponse enregistrée", async () => {
+      const { traiter, setChoix, appels } = creer();
+      expect(
+        (await traiter(post("/api/revision/answer", { reviewId: "x", correct: true })))?.status,
+      ).toBe(400);
+      setChoix("unknown");
+      expect(
+        (await traiter(post("/api/revision/answer", { reviewId: 3, correct: true })))?.status,
+      ).toBe(404);
+      setChoix("conflict");
+      expect(
+        (await traiter(post("/api/revision/answer", { reviewId: 3, correct: true })))?.status,
+      ).toBe(409);
+      setChoix("recorded");
+      const ok = (await traiter(post("/api/revision/answer", { reviewId: 3, correct: false })))!;
+      expect(await ok.json()).toEqual({ recorded: true });
+      expect(appels).toContain("answerRevision:3:false");
+    });
+
+    it("POST /api/analyze transmet qu'une question a déjà été posée pour ce texte", async () => {
+      const { journal } = journalAsynchrone();
+      const options: unknown[] = [];
+      journal.record = async (_a, _now, o) => {
+        options.push(o);
+        return { intervention: null, reussites: [] };
+      };
+      const { traiter } = creer({ journal });
+      const corps = {
+        original: "Ils on vu le film.",
+        corrected: "Ils ont vu le film.",
+        matches: [],
+      };
+      await traiter(post("/api/analyze", corps));
+      await traiter(post("/api/analyze", { ...corps, revisionPosee: true }));
+      expect(options).toEqual([
+        { original: corps.original, corrected: corps.corrected },
+        { original: corps.original, corrected: corps.corrected, sansIntervention: true },
+      ]);
+    });
   });
 
   it("DELETE /api/journal attend l'effacement", async () => {
@@ -279,7 +414,7 @@ describe("creerGestionnaire — journal asynchrone", () => {
   });
 });
 
-describe("creerGestionnaire — correcteur, mots valides et réglages", () => {
+describe("creerGestionnaire — correcteur et réglages", () => {
   it("POST /api/check valide le texte puis appelle le correcteur", async () => {
     const { traiter } = creer();
     expect((await traiter(post("/api/check", { text: "  " })))!.status).toBe(400);
@@ -295,21 +430,6 @@ describe("creerGestionnaire — correcteur, mots valides et réglages", () => {
     });
     expect((await traiter(post("/api/check", { text: "Bonjour." })))!.status).toBe(503);
     erreur.mockRestore();
-  });
-
-  it("/api/valid-words : ajout validé, une seule fois ; 500 si l'enregistrement échoue", async () => {
-    const { traiter } = creer();
-    expect((await traiter(post("/api/valid-words", { word: "1234" })))!.status).toBe(400);
-    await traiter(post("/api/valid-words", { word: " Grammaria " }));
-    const body = await (await traiter(post("/api/valid-words", { word: "Grammaria" })))!.json();
-    expect(body).toEqual({ words: ["Grammaria"] });
-
-    const enPanne = creer({
-      motsValides: { lire: () => [], ajouter: () => Promise.reject(new Error("disque plein")) },
-    });
-    const echec = (await enPanne.traiter(post("/api/valid-words", { word: "mot" })))!;
-    expect(echec.status).toBe(500);
-    expect(await echec.json()).toEqual({ error: "Failed to save word" });
   });
 
   it("PUT /api/settings valide avant d'appliquer, et refuse en lecture seule", async () => {

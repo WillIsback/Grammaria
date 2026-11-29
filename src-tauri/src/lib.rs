@@ -7,7 +7,7 @@
 //!
 //! Rust fournit ce que la page ne peut pas faire seule, par des commandes que seule la
 //! capability locale `capabilities/default.json` autorise : accès SQLite au journal (`db`),
-//! réglages, clé API et mots valides (`store`), relais du modèle en streaming (`llm`), mise à
+//! réglages et clé API (`store`), relais du modèle en streaming (`llm`), mise à
 //! jour de l'application (`update`), journal technique `grammaria.log` (`logs`), écriture de
 //! l'export anonyme de la bêta dans le dossier Téléchargements (`export`), et le
 //! correcteur grammatical (`correcteur` : moteur Rust grammaria-rc). Les
@@ -68,8 +68,6 @@ pub fn run() {
             db::db_compacter,
             store::settings_get,
             store::settings_set,
-            store::valid_words_get,
-            store::valid_words_add,
             llm::llm_models,
             llm::llm_chat,
             llm::llm_cancel,
@@ -308,7 +306,7 @@ mod tests {
             .collect();
         declared.sort_unstable();
         assert_eq!(declared, commandes_enregistrees());
-        assert_eq!(declared.len(), 22);
+        assert_eq!(declared.len(), 20);
     }
 
     fn json(text: &str) -> Value {
@@ -344,7 +342,7 @@ mod tests {
             .collect();
         attendues.sort_unstable();
         assert_eq!(permissions, attendues);
-        assert_eq!(permissions.len(), 19);
+        assert_eq!(permissions.len(), 17);
     }
 
     /// Une seule capability, déclarée explicitement : un fichier ajouté au

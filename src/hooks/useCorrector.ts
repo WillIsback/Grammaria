@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AnalyzedCorrection } from "../analysis/analyze";
-import { type AnalysisResponse, analyzeCorrection } from "../services/journal";
+import type { QuestionRevision } from "../analysis/regles/revision";
+import { type AnalysisResponse, analyzeCorrection, fetchRevision } from "../services/journal";
 import { runLanguageTool } from "../services/languagetool";
 import type { CorrectionEntry, CorrectionSettings, CorrectionStats, LTMatch } from "../types";
 import { ErreurCorrection, MESSAGE_ECHEC_CORRECTION } from "../utils/erreursModele";
@@ -15,6 +16,7 @@ const DEFAULT_SETTINGS: CorrectionSettings = {
   fixSpelling: true,
   fixSyntax: true,
   fixStyle: true,
+  revisionQuestion: true,
 };
 
 /**
@@ -49,8 +51,17 @@ export function useCorrector() {
   const [corrections, setCorrections] = useState<CorrectionEntry[]>([]);
   const [isLoadingText, setIsLoadingText] = useState(false);
   const [isLoadingCorrections, setIsLoadingCorrections] = useState(false);
+  /**
+   * Vrai du lancement jusqu'au texte corrigé complet. `isLoadingText` retombe
+   * dès le premier mot (le bouton Copier est alors utilisable) ; la question de
+   * révision, elle, reste affichée tant que le modèle écrit (issue #62).
+   */
+  const [isWriting, setIsWriting] = useState(false);
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
   const [analysisNotice, setAnalysisNotice] = useState<string | null>(null);
+  /** Question de révision posée pendant l'attente de la correction en cours. */
+  const [revision, setRevision] = useState<QuestionRevision | null>(null);
+  const revisionPoseeRef = useRef(false);
   const [settings, setSettings] = useState<CorrectionSettings>(DEFAULT_SETTINGS);
   const [error, setError] = useState<string | null>(null);
   /** Détail technique de l'erreur, affiché replié sous « Détails ». */
@@ -76,24 +87,19 @@ export function useCorrector() {
     }
   }, []);
 
-  const localStorageTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   // Cleanup à l'unmount (la sauvegarde différée est annulée par son propre effet)
   useEffect(() => () => abortControllerRef.current?.abort(), []);
 
   // Debounce de la sauvegarde des settings (500ms)
   useEffect(() => {
-    if (localStorageTimeoutRef.current) clearTimeout(localStorageTimeoutRef.current);
-    localStorageTimeoutRef.current = setTimeout(() => {
+    const minuteur = setTimeout(() => {
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
       } catch {
         /* ignore */
       }
     }, 500);
-    return () => {
-      if (localStorageTimeoutRef.current) clearTimeout(localStorageTimeoutRef.current);
-    };
+    return () => clearTimeout(minuteur);
   }, [settings]);
 
   /** Efface le résultat de la correction précédente. */
@@ -102,6 +108,8 @@ export function useCorrector() {
     setCorrections([]);
     setAnalysis(null);
     setAnalysisNotice(null);
+    setRevision(null);
+    revisionPoseeRef.current = false;
     setStats({ processingTime: 0, modificationCount: 0 });
     setError(null);
     setErrorDetails(null);
@@ -117,10 +125,22 @@ export function useCorrector() {
 
     isRunningRef.current = true;
     setIsLoadingText(true);
+    setIsWriting(true);
     setIsLoadingCorrections(false);
     clearResult();
 
     abortControllerRef.current = new AbortController();
+
+    // Question de révision (issue #62) : demandée en parallèle, jamais attendue.
+    // Si elle arrive, elle tient lieu de sollicitation pour ce texte.
+    if (settings.revisionQuestion !== false) {
+      const controleur = abortControllerRef.current;
+      void fetchRevision(controleur.signal).then((question) => {
+        if (!question || abortControllerRef.current !== controleur) return;
+        revisionPoseeRef.current = true;
+        setRevision(question);
+      });
+    }
 
     try {
       // Le LLM ne renvoie que le texte corrigé. Le correcteur grammatical
@@ -164,6 +184,7 @@ export function useCorrector() {
 
       setOutputText(finalText);
       setIsLoadingText(false);
+      setIsWriting(false);
       setIsLoadingCorrections(true);
       setStats((prev) => ({ ...prev, processingTime: duration }));
 
@@ -176,7 +197,13 @@ export function useCorrector() {
             "Le correcteur grammatical est indisponible : l'analyse des fautes est partielle.",
           );
         }
-        const result = await analyzeCorrection(input.text, finalText, matches ?? [], signal);
+        const result = await analyzeCorrection(
+          input.text,
+          finalText,
+          matches ?? [],
+          signal,
+          revisionPoseeRef.current,
+        );
         // L'astuce d'une règle n'est affichée qu'à sa première occurrence.
         const seenTips = new Set<string>();
         const entries = result.corrections.map((c) => {
@@ -204,6 +231,7 @@ export function useCorrector() {
     } finally {
       isRunningRef.current = false;
       setIsLoadingText(false);
+      setIsWriting(false);
       setIsLoadingCorrections(false);
       abortControllerRef.current = null;
     }
@@ -221,9 +249,11 @@ export function useCorrector() {
     corrections,
     analysis,
     analysisNotice,
+    revision,
     settings,
     setSettings,
     isLoading: isLoadingText,
+    isWriting,
     isLoadingCorrections,
     error,
     errorDetails,

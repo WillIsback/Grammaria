@@ -2,6 +2,7 @@ import type { AnswerResult } from "./api/deps.ts";
 import { estConflit, type JournalDriver, type Query, type Statement } from "./journal.driver.ts";
 import type { Analysis } from "./src/analysis/analyze.ts";
 import { FICHES, type Fiche, libelleSansFiche } from "./src/analysis/fiches.ts";
+import { apres } from "./src/analysis/nombres.ts";
 import {
   appliquerEvenement,
   entreDansLeCycle,
@@ -19,6 +20,8 @@ import {
   type Reussite,
 } from "./src/analysis/regles/intervention.ts";
 import { JOUR_MS, SEUILS } from "./src/analysis/regles/seuils.ts";
+import { detecteEmplois, reglesEmployees } from "./src/analysis/regles/emplois.ts";
+import { choisirRevision, type QuestionRevision } from "./src/analysis/regles/revision.ts";
 import { REGLES_PAR_MOT, regleParMot } from "./src/analysis/analyze.ts";
 
 /** Une règle telle que l'expose `GET /api/rules`. */
@@ -28,6 +31,11 @@ export interface RuleView extends RuleState {
   categoryName: string;
   /** Fiche de règle (titre, astuce) quand la règle en possède une. */
   fiche: Fiche | null;
+  /**
+   * Textes où la règle a été employée correctement depuis sa dernière faute
+   * (issue #60) ; null quand on ne sait pas reconnaître ses emplois.
+   */
+  correctUses: number | null;
 }
 
 /** Type d'une ligne de l'historique : transition du cycle ou sollicitation. */
@@ -36,7 +44,13 @@ export type RuleHistoryType =
   | "astuce"
   | "choix"
   | "reponse_juste"
-  | "reponse_fausse";
+  | "reponse_fausse"
+  /** La règle a été employée correctement dans un texte (issue #60). */
+  | "emploi"
+  /** Question de révision posée pendant l'attente, et sa réponse (issue #62). */
+  | "revision"
+  | "revision_juste"
+  | "revision_fausse";
 
 /** Une ligne datée de l'historique d'une règle (`GET /api/rules/events`). */
 export interface RuleHistoryEntry {
@@ -62,8 +76,18 @@ export interface FollowOptions {
    * « choix » ne garde que la règle et la date).
    */
   original?: string;
+  /**
+   * Texte corrigé, pour situer le mot à masquer pendant le choix (issue #59).
+   * Comme `original`, il ne sert que pendant la requête : rien n'en est journalisé.
+   */
+  corrected?: string;
   /** Tirage de l'ordre des deux formes ; injectable pour les tests. */
   random?: () => number;
+  /**
+   * Une question de révision a déjà été posée pendant l'attente de ce texte :
+   * il ne reçoit ni astuce ni choix (une seule sollicitation par texte, issue #62).
+   */
+  sansIntervention?: boolean;
 }
 
 /**
@@ -196,10 +220,6 @@ class EtatsEnMemoire {
     return this.etats.get(ruleKey) ?? null;
   }
 
-  tous(): IterableIterator<RuleState> {
-    return this.etats.values();
-  }
-
   /** Applique un événement, garde l'état et ses transitions. */
   apply(
     ruleKey: string,
@@ -251,7 +271,11 @@ class EtatsEnMemoire {
    * `textes` donne les dates des textes corrigés après une date (texte courant
    * compris) ; il peut en donner davantage, la logique filtre elle-même.
    */
-  checkAcquisitions(now: number, textes: (depuis: number) => number[]): string[] {
+  checkAcquisitions(
+    now: number,
+    textes: (depuis: number) => number[],
+    emplois?: (ruleKey: string) => number[],
+  ): string[] {
     const limite = now - SEUILS.acquisitionJoursSansFaute * JOUR_MS;
     const states = [...this.etats.values()]
       .filter(
@@ -265,7 +289,7 @@ class EtatsEnMemoire {
       const result = this.apply(
         state.ruleKey,
         { type: "usage" },
-        { textTimesSinceLastFault: texts },
+        { textTimesSinceLastFault: texts, correctUseTimes: emplois?.(state.ruleKey) },
         now,
         state,
       );
@@ -290,6 +314,13 @@ class EtatsEnMemoire {
     }
     return { statements, nombreEtats };
   }
+}
+
+/** Ajoute `valeur` à la liste rangée sous `cle`, en la créant au besoin. */
+function ajouter<K, V>(listes: Map<K, V[]>, cle: K, valeur: V): void {
+  const liste = listes.get(cle);
+  if (liste) liste.push(valeur);
+  else listes.set(cle, [valeur]);
 }
 
 /** Candidat du texte courant, avant la mise à jour de son état. */
@@ -336,6 +367,8 @@ export interface InstantaneSuivi {
   textes: { at: number }[];
   /** Dernière faute de chaque règle en attente d'usage, pour son libellé. */
   dernieresFautes: DerniereFaute[];
+  /** Emplois corrects journalisés des règles en attente d'usage (issue #60). */
+  emplois: { ruleKey: string; at: number }[];
 }
 
 /**
@@ -375,12 +408,19 @@ export function requetesSuivi(analysis: Analysis, now: number): Query[] {
                          GROUP BY rule_key)`,
       params: [limite],
     },
+    {
+      sql: `SELECT rule_key AS ruleKey, created_at AS at FROM rule_events
+            WHERE type = 'emploi'
+              AND rule_key IN (SELECT rule_key FROM rule_states WHERE ${EN_ATTENTE_D_USAGE})
+            ORDER BY created_at, id`,
+      params: [limite],
+    },
   ];
 }
 
 export function lireInstantaneSuivi(lignes: unknown[][]): InstantaneSuivi {
-  const [etats, fautesRecentes, textes, dernieresFautes] = lignes;
-  return { etats, fautesRecentes, textes, dernieresFautes } as InstantaneSuivi;
+  const [etats, fautesRecentes, textes, dernieresFautes, emplois] = lignes;
+  return { etats, fautesRecentes, textes, dernieresFautes, emplois } as InstantaneSuivi;
 }
 
 /** Résultat pur du suivi d'un texte : ce qu'il faut écrire et ce qu'il faut afficher. */
@@ -410,9 +450,7 @@ export function planifierSuivi(
 
   const recentes = new Map<string, number[]>();
   for (const f of instantane.fautesRecentes) {
-    const liste = recentes.get(f.ruleKey);
-    if (liste) liste.push(f.at);
-    else recentes.set(f.ruleKey, [f.at]);
+    ajouter(recentes, f.ruleKey, f.at);
   }
   for (const [ruleKey, candidat] of candidats) {
     candidat.state = etats.applyFault(ruleKey, candidat.count, now, recentes.get(ruleKey) ?? []);
@@ -420,7 +458,26 @@ export function planifierSuivi(
 
   // Le texte courant compte parmi les textes de l'usage.
   const textes = [...instantane.textes.map((t) => t.at), now];
-  const acquises = etats.checkAcquisitions(now, () => textes);
+
+  // Emplois corrects (issue #60) : une règle suivie, employée sans faute dans ce
+  // texte, reçoit un événement daté « emploi » (ni mot ni phrase). Sans le
+  // texte d'origine, on ne sait rien des emplois : le critère reste celui des textes.
+  let emploisDe: ((ruleKey: string) => number[]) | undefined;
+  if (options.original !== undefined) {
+    const emplois = new Map<string, number[]>();
+    for (const e of instantane.emplois ?? []) {
+      ajouter(emplois, e.ruleKey, e.at);
+    }
+    for (const ruleKey of reglesEmployees(options.original, analysis.corrections)) {
+      if (candidats.has(ruleKey)) continue;
+      const etat = etats.get(ruleKey)?.state;
+      if (etat !== "signalee" && etat !== "travaillee") continue;
+      etats.log(ruleKey, now, "emploi");
+      ajouter(emplois, ruleKey, now);
+    }
+    emploisDe = (ruleKey) => emplois.get(ruleKey) ?? [];
+  }
+  const acquises = etats.checkAcquisitions(now, () => textes, emploisDe);
 
   // Libellé : la dernière faute journalisée sur la règle, texte courant compris.
   const dernieres = new Map(instantane.dernieresFautes.map((f) => [f.ruleKey, f]));
@@ -432,12 +489,17 @@ export function planifierSuivi(
     titre: libelle(ruleKey, dernieres.get(ruleKey)).label,
   }));
 
-  const proposee = choisirIntervention(
-    [...candidats.values()],
-    options.original ?? "",
-    now,
-    options.random,
-  );
+  const proposee = options.sansIntervention
+    ? null
+    : choisirIntervention(
+        [...candidats.values()],
+        options.original ?? "",
+        now,
+        options.random,
+        undefined,
+        options.corrected,
+      );
+
   let intervention: Intervention | null = null;
   let rangChoix: number | null = null;
   if (proposee) {
@@ -458,18 +520,6 @@ export function planifierSuivi(
     indexChoix: rangChoix === null ? null : nombreEtats + rangChoix,
     evenements: etats.evenements,
   };
-}
-
-/** Première position de `valeurs` (triées) strictement supérieure à `x`. */
-function apres(valeurs: readonly number[], x: number): number {
-  let bas = 0;
-  let haut = valeurs.length;
-  while (bas < haut) {
-    const milieu = (bas + haut) >>> 1;
-    if (valeurs[milieu] <= x) bas = milieu + 1;
-    else haut = milieu;
-  }
-  return bas;
 }
 
 /** Lectures de la migration v0.2.0 → état des règles. */
@@ -510,9 +560,7 @@ export function planifierRejeu(lignes: unknown[][]): {
     let regles = parTexte.get(f.textId);
     if (!regles) parTexte.set(f.textId, (regles = new Map()));
     regles.set(f.ruleKey, (regles.get(f.ruleKey) ?? 0) + 1);
-    const liste = parRegle.get(f.ruleKey);
-    if (liste) liste.push(f);
-    else parRegle.set(f.ruleKey, [f]);
+    ajouter(parRegle, f.ruleKey, f);
   }
   const datesParRegle = new Map<string, number[]>();
   for (const [ruleKey, liste] of parRegle) {
@@ -632,29 +680,25 @@ export class RuleStore {
    * a déjà reçu sa réponse, ou un choix plus récent l'a remplacé pour la règle.
    */
   async answer(choiceId: number, correct: boolean, now: number): Promise<AnswerResult> {
-    const lire = async () => {
-      const [[choix], [{ n }], etats] = (await this.driver.readMany([
-        {
-          sql: "SELECT rule_key AS ruleKey FROM rule_events WHERE id = ? AND type = 'choix'",
-          params: [choiceId],
-        },
-        // Les événements d'une règle se suivent : un choix est en attente tant
-        // qu'aucun autre choix ni aucune réponse ne le suit.
-        {
-          sql: `SELECT COUNT(*) AS n FROM rule_events
-                WHERE rule_key = (SELECT rule_key FROM rule_events WHERE id = ?1 AND type = 'choix')
-                  AND id > ?1 AND type IN ${TYPES_CHOIX}`,
-          params: [choiceId],
-        },
-        {
-          sql: `SELECT ${SELECT_ETAT} FROM rule_states
-                WHERE rule_key = (SELECT rule_key FROM rule_events WHERE id = ? AND type = 'choix')`,
-          params: [choiceId],
-        },
-      ])) as [{ ruleKey: string }[], { n: number }[], RuleState[]];
-      return { choix, n, state: etats[0] ?? null };
-    };
-    const { choix, n, state } = await lire();
+    const [[choix], [{ n }], [state]] = (await this.driver.readMany([
+      {
+        sql: "SELECT rule_key AS ruleKey FROM rule_events WHERE id = ? AND type = 'choix'",
+        params: [choiceId],
+      },
+      // Les événements d'une règle se suivent : un choix est en attente tant
+      // qu'aucun autre choix ni aucune réponse ne le suit.
+      {
+        sql: `SELECT COUNT(*) AS n FROM rule_events
+              WHERE rule_key = (SELECT rule_key FROM rule_events WHERE id = ?1 AND type = 'choix')
+                AND id > ?1 AND type IN ${TYPES_CHOIX}`,
+        params: [choiceId],
+      },
+      {
+        sql: `SELECT ${SELECT_ETAT} FROM rule_states
+              WHERE rule_key = (SELECT rule_key FROM rule_events WHERE id = ? AND type = 'choix')`,
+        params: [choiceId],
+      },
+    ])) as [{ ruleKey: string }[], { n: number }[], RuleState[]];
     if (!choix) return "unknown";
     if (n > 0 || !state) return "conflict";
 
@@ -686,10 +730,69 @@ export class RuleStore {
     return "recorded";
   }
 
+  /**
+   * Question de révision à poser à `now` (issue #62), ou null si aucune règle
+   * n'est due. La question est journalisée (événement « revision ») et compte
+   * comme la sollicitation du jour pour la règle. Elle porte sur une phrase
+   * d'exemple : rien du texte de l'utilisateur n'est lu ni écrit.
+   */
+  async revision(
+    now: number,
+    random: () => number = Math.random,
+  ): Promise<QuestionRevision | null> {
+    const [states, justes] = (await this.driver.readMany([
+      { sql: `SELECT ${SELECT_ETAT} FROM rule_states WHERE state IN ('signalee', 'travaillee')` },
+      {
+        sql: `SELECT e.rule_key AS ruleKey, COUNT(*) AS n FROM rule_events e
+              JOIN rule_states s ON s.rule_key = e.rule_key
+              WHERE e.type = 'revision_juste' AND e.created_at > s.last_fault_at
+              GROUP BY e.rule_key`,
+      },
+    ])) as [RuleState[], { ruleKey: string; n: number }[]];
+    const parRegle = new Map(justes.map((j) => [j.ruleKey, j.n]));
+    const proposee = choisirRevision(states, (k) => parRegle.get(k) ?? 0, now, random);
+    if (!proposee) return null;
+
+    const etats = new EtatsEnMemoire(states);
+    etats.apply(proposee.ruleKey, { type: "revision" }, {}, now);
+    const rang = etats.log(proposee.ruleKey, now, "revision");
+    const { statements, nombreEtats } = etats.statements();
+    const resultats = await this.driver.batch(statements);
+    return { ...proposee, reviewId: Number(resultats[nombreEtats + rang].lastInsertRowid) };
+  }
+
+  /**
+   * Enregistre la réponse à une question de révision précise, une seule fois.
+   * « unknown » : aucune question ne porte cet identifiant. « conflict » : elle
+   * a déjà reçu sa réponse.
+   */
+  async answerRevision(reviewId: number, correct: boolean, now: number): Promise<AnswerResult> {
+    const [[question], [{ n }]] = (await this.driver.readMany([
+      {
+        sql: "SELECT rule_key AS ruleKey FROM rule_events WHERE id = ? AND type = 'revision'",
+        params: [reviewId],
+      },
+      {
+        sql: `SELECT COUNT(*) AS n FROM rule_events
+              WHERE rule_key = (SELECT rule_key FROM rule_events WHERE id = ?1 AND type = 'revision')
+                AND id > ?1 AND type IN ('revision', 'revision_juste', 'revision_fausse')`,
+        params: [reviewId],
+      },
+    ])) as [{ ruleKey: string }[], { n: number }[]];
+    if (!question) return "unknown";
+    if (n > 0) return "conflict";
+    await this.driver.batch([
+      {
+        sql: SQL_JOURNALISER,
+        params: [question.ruleKey, now, correct ? "revision_juste" : "revision_fausse", null, null],
+      },
+    ]);
+    return "recorded";
+  }
+
   /** Toutes les règles suivies, de la plus récemment fautive à la plus ancienne. */
   async list(): Promise<RuleView[]> {
-    const [states, dernieres] = await this.driver.readMany(REQUETES_LISTE);
-    return vueRegles(states as RuleState[], dernieres as DerniereFaute[]);
+    return vueReglesLues(await this.driver.readMany(REQUETES_LISTE));
   }
 
   /** Historique daté, du plus récent au plus ancien ; toutes les règles sans `ruleKey`. */
@@ -712,13 +815,35 @@ export const REQUETES_LISTE: readonly Query[] = [
           WHERE id IN (SELECT MAX(id) FROM faults
                        WHERE rule_key IN (SELECT rule_key FROM rule_states) GROUP BY rule_key)`,
   },
+  {
+    sql: `SELECT e.rule_key AS ruleKey, COUNT(*) AS n FROM rule_events e
+          JOIN rule_states s ON s.rule_key = e.rule_key
+          WHERE e.type = 'emploi' AND e.created_at > s.last_fault_at
+          GROUP BY e.rule_key`,
+  },
 ];
 
-export function vueRegles(states: RuleState[], dernieres: DerniereFaute[]): RuleView[] {
+/** `vueRegles` sur les lignes de `REQUETES_LISTE`, dans l'ordre des requêtes. */
+export function vueReglesLues(lignes: unknown[][]): RuleView[] {
+  const [states, dernieres, emplois] = lignes;
+  return vueRegles(
+    states as RuleState[],
+    dernieres as DerniereFaute[],
+    emplois as { ruleKey: string; n: number }[],
+  );
+}
+
+function vueRegles(
+  states: RuleState[],
+  dernieres: DerniereFaute[],
+  emplois: { ruleKey: string; n: number }[] = [],
+): RuleView[] {
   const parRegle = new Map(dernieres.map((f) => [f.ruleKey, f]));
+  const emploisParRegle = new Map(emplois.map((e) => [e.ruleKey, e.n]));
   return states.map((state) => ({
     ...state,
     ...libelle(state.ruleKey, parRegle.get(state.ruleKey)),
     fiche: FICHES[state.ruleKey] ?? null,
+    correctUses: detecteEmplois(state.ruleKey) ? (emploisParRegle.get(state.ruleKey) ?? 0) : null,
   }));
 }

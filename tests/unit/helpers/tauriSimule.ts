@@ -4,7 +4,7 @@
  *  - `db_read` / `db_read_many` / `db_batch` sur une vraie base SQLite en mémoire (node:sqlite) :
  *    lot dans UNE transaction, `{ $rowid: n }`, `expectChanges` (« Conflit : … »), erreurs
  *    renvoyées comme Rust, en chaînes ;
- *  - réglages (la clé ne sort jamais), mots valides ;
+ *  - réglages (la clé ne sort jamais) ;
  *  - relais du modèle : fragments par Channel, fin ou erreur par le Channel APRÈS la réponse
  *    d'`invoke` (le pire ordre possible), annulation par `llm_cancel`.
  */
@@ -42,9 +42,8 @@ export function tauriSimule(options: OptionsSimulation = {}) {
     llmModelName: "",
     llmDisableThinking: true,
   };
-  let mots: string[] = [];
-  /** Panne simulée de l'enregistrement des mots valides. */
-  const pannes = { mots: null as string | null, modeles: null as string | null };
+  /** Panne simulée de la liste des modèles. */
+  const pannes = { modeles: null as string | null };
   /** Corps reçus par `llm_chat`, dans l'ordre. */
   const corpsModele: Record<string, unknown>[] = [];
   /** Requêtes du modèle en cours (annulables) et requêtes annulées. */
@@ -190,14 +189,6 @@ export function tauriSimule(options: OptionsSimulation = {}) {
         if (update.llmTarget === "http://refuse.test") throw "Adresse refusée par l'application.";
         Object.assign(reglages, update);
         return vue();
-      }
-      case "valid_words_get":
-        return mots;
-      case "valid_words_add": {
-        if (pannes.mots) throw pannes.mots;
-        const word = args.word as string;
-        if (!mots.includes(word)) mots = [...mots, word];
-        return mots;
       }
       case "llm_models":
         if (pannes.modeles) throw { message: pannes.modeles, cancelled: false };

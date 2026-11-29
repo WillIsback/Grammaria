@@ -26,7 +26,7 @@ import { parseUpdate } from "./reglages.ts";
  * bureau, où il tourne dans la WebView (appelé à la place de `window.fetch`).
  * Il n'importe rien de Bun ni de Node : seulement des API web standard
  * (`Request`, `Response`, `Headers`, `URL`, `ReadableStream`, `TextEncoder`).
- * Le journal, le correcteur, les réglages, les mots valides et le modèle sont
+ * Le journal, le correcteur, les réglages et le modèle sont
  * injectés (`api/deps.ts`).
  *
  * Le contrôle de l'hôte et de l'origine du mode bureau (DNS rebinding, CSRF)
@@ -45,6 +45,8 @@ const JOURNAL_PATHS = new Set([
   "/api/rules",
   "/api/rules/events",
   "/api/rules/answer",
+  "/api/revision",
+  "/api/revision/answer",
 ]);
 /** Fenêtre de la note moyenne affichée près du bouton copier (jours). */
 const SCORE_WINDOW_DAYS = 7;
@@ -92,6 +94,17 @@ async function awardBadgesSafely(journal: JournalDeps) {
   }
 }
 
+/** Tendance : une erreur de calcul n'empêche jamais l'analyse ni la réponse. */
+async function trendSafely(journal: JournalDeps, ruleKeys: string[]) {
+  if (ruleKeys.length === 0) return null;
+  try {
+    return await journal.trend(ruleKeys);
+  } catch (error) {
+    console.error("[Tendance] Calcul impossible :", error);
+    return null;
+  }
+}
+
 /**
  * Crée le gestionnaire. Il renvoie null quand la requête ne relève pas de
  * l'API : l'appelant sert alors les fichiers statiques.
@@ -99,7 +112,7 @@ async function awardBadgesSafely(journal: JournalDeps) {
 export function creerGestionnaire(
   deps: DependancesApi,
 ): (req: Request) => Promise<Response | null> {
-  const { journal, correcteur, reglages, motsValides, modele, options } = deps;
+  const { journal, correcteur, reglages, modele, options } = deps;
   const horloge = options.horloge ?? Date.now;
   const tracer = trace.getTracer("grammaria");
 
@@ -169,37 +182,6 @@ export function creerGestionnaire(
       return json({ error: "Method not allowed" }, headers, 405);
     }
 
-    // === API: Valid Words ===
-    // Les autres méthodes n'ont pas de 405 : elles retombent sur les fichiers statiques.
-    if (path === "/api/valid-words") {
-      const headers = getCorsHeaders(req);
-
-      if (req.method === "OPTIONS") return preflight(headers, "GET, POST, OPTIONS");
-
-      if (req.method === "GET") return json({ words: await motsValides.lire() }, headers);
-
-      if (req.method === "POST") {
-        const body = await readJson(req);
-        // null aussi : il n'a pas de champ à lire.
-        if (body == null) return json({ error: "Invalid JSON" }, headers, 400);
-        const word = typeof body.word === "string" ? body.word.trim() : "";
-        if (!word || word.length > 100 || !/^[\p{L}''\-\s]+$/u.test(word)) {
-          return json({ error: "Invalid word" }, headers, 400);
-        }
-
-        try {
-          return json({ words: await motsValides.ajouter(word) }, headers);
-        } catch (error) {
-          // Bureau : Rust valide le mot à son tour et répond « Invalid word ».
-          if (error instanceof Error && error.message === "Invalid word") {
-            return json({ error: "Invalid word" }, headers, 400);
-          }
-          return json({ error: "Failed to save word" }, headers, 500);
-        }
-      }
-      return null;
-    }
-
     // === API: Analyse (diff + croisement des détections grammaticales) et journal ===
     if (JOURNAL_PATHS.has(path)) {
       const headers = getCorsHeaders(req);
@@ -209,7 +191,7 @@ export function creerGestionnaire(
       if (path === "/api/analyze" && req.method === "POST") {
         const body = await readJson(req);
         if (body === undefined) return json({ error: "Invalid JSON" }, headers, 400);
-        const { original, corrected, matches } = body ?? {};
+        const { original, corrected, matches, revisionPosee } = body ?? {};
         if (
           typeof original !== "string" ||
           typeof corrected !== "string" ||
@@ -229,14 +211,32 @@ export function creerGestionnaire(
         const analysis = analyze(original, corrected, validMatches);
         // L'état des règles est mis à jour ici ; le serveur décide de ce qui
         // s'affiche près du bouton Copier (astuce, choix à deux formes, réussite).
-        const suivi = await journal.record(analysis, horloge(), { original });
+        // Une question de révision déjà posée pendant l'attente tient lieu de
+        // sollicitation pour ce texte : ni astuce ni choix (issue #62).
+        const suivi = await journal.record(
+          analysis,
+          horloge(),
+          revisionPosee === true
+            ? { original, corrected, sansIntervention: true }
+            : { original, corrected },
+        );
         // Badges : une erreur de calcul n'empêche jamais l'analyse.
         const nouveauxBadges = await awardBadgesSafely(journal);
+        // Progression de l'une des règles fautives du texte, si elle est favorable.
+        const reglesDuTexte = [
+          ...new Set(
+            analysis.corrections.flatMap((c) =>
+              c.faults.filter((f) => f.counted).map((f) => f.ruleKey),
+            ),
+          ),
+        ];
+        const tendance = await trendSafely(journal, reglesDuTexte);
         return json(
           {
             ...analysis,
             week: await journal.period(SCORE_WINDOW_DAYS),
             ...suivi,
+            tendance,
             nouveauxBadges,
           },
           headers,
@@ -261,6 +261,30 @@ export function creerGestionnaire(
           ruleKey: url.searchParams.get("ruleKey") ?? undefined,
         });
         return json({ events }, headers);
+      }
+
+      // Question de révision posée pendant l'attente de la correction. Une panne
+      // ne doit jamais gêner la correction : elle donne « aucune question ».
+      if (path === "/api/revision" && req.method === "GET") {
+        try {
+          return json({ question: await journal.revision() }, headers);
+        } catch (error) {
+          console.error("[Révision] Question impossible :", error);
+          return json({ question: null }, headers);
+        }
+      }
+
+      if (path === "/api/revision/answer" && req.method === "POST") {
+        const body = await readJson(req);
+        if (body === undefined) return json({ error: "Invalid JSON" }, headers, 400);
+        if (!Number.isSafeInteger(body?.reviewId) || typeof body?.correct !== "boolean") {
+          return json({ error: "Invalid payload" }, headers, 400);
+        }
+        const result = await journal.answerRevision(body.reviewId, body.correct);
+        if (result === "unknown") return json({ error: "Unknown question" }, headers, 404);
+        if (result === "conflict")
+          return json({ error: "Question already answered" }, headers, 409);
+        return json({ recorded: true }, headers);
       }
 
       // Réponse au choix à deux formes du bouton Copier.
