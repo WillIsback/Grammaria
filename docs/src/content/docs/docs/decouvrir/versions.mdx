@@ -17,6 +17,8 @@ Cinq évolutions des mécaniques d'apprentissage, issues d'une étude de la rech
 
 Le journal ne garde toujours aucun texte : les deux nouveautés qu'il enregistre (emploi correct d'une règle, question de révision) ne portent que la règle et la date.
 
+**Retiré** : les routes `GET` et `POST /api/valid-words` et la variable `GRAMMARIA_VALID_WORDS_PATH`. Héritées d'ai_corrector, elles n'étaient appelées par aucun écran et la liste de mots n'était lue par aucune analyse. Un fichier `valid-words.json` existant reste en place, sans effet. Les scripts de comparaison des deux moteurs de grammaire (`scripts/comparaison/`) quittent aussi le dépôt ; ils restent disponibles à l'étiquette `v0.5.1`.
+
 Pour les testeurs de la bêta : ces réglages changent ce que mesure la section « Ce que changent les astuces ». L'export indique les seuils en vigueur, ce qui permet de distinguer les résultats d'avant et d'après la mise à jour.
 
 ## Version 0.5.1 — durcissement de sécurité

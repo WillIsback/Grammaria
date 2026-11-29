@@ -26,7 +26,7 @@ import { parseUpdate } from "./reglages.ts";
  * bureau, où il tourne dans la WebView (appelé à la place de `window.fetch`).
  * Il n'importe rien de Bun ni de Node : seulement des API web standard
  * (`Request`, `Response`, `Headers`, `URL`, `ReadableStream`, `TextEncoder`).
- * Le journal, le correcteur, les réglages, les mots valides et le modèle sont
+ * Le journal, le correcteur, les réglages et le modèle sont
  * injectés (`api/deps.ts`).
  *
  * Le contrôle de l'hôte et de l'origine du mode bureau (DNS rebinding, CSRF)
@@ -112,7 +112,7 @@ async function trendSafely(journal: JournalDeps, ruleKeys: string[]) {
 export function creerGestionnaire(
   deps: DependancesApi,
 ): (req: Request) => Promise<Response | null> {
-  const { journal, correcteur, reglages, motsValides, modele, options } = deps;
+  const { journal, correcteur, reglages, modele, options } = deps;
   const horloge = options.horloge ?? Date.now;
   const tracer = trace.getTracer("grammaria");
 
@@ -180,37 +180,6 @@ export function creerGestionnaire(
         }
       }
       return json({ error: "Method not allowed" }, headers, 405);
-    }
-
-    // === API: Valid Words ===
-    // Les autres méthodes n'ont pas de 405 : elles retombent sur les fichiers statiques.
-    if (path === "/api/valid-words") {
-      const headers = getCorsHeaders(req);
-
-      if (req.method === "OPTIONS") return preflight(headers, "GET, POST, OPTIONS");
-
-      if (req.method === "GET") return json({ words: await motsValides.lire() }, headers);
-
-      if (req.method === "POST") {
-        const body = await readJson(req);
-        // null aussi : il n'a pas de champ à lire.
-        if (body == null) return json({ error: "Invalid JSON" }, headers, 400);
-        const word = typeof body.word === "string" ? body.word.trim() : "";
-        if (!word || word.length > 100 || !/^[\p{L}''\-\s]+$/u.test(word)) {
-          return json({ error: "Invalid word" }, headers, 400);
-        }
-
-        try {
-          return json({ words: await motsValides.ajouter(word) }, headers);
-        } catch (error) {
-          // Bureau : Rust valide le mot à son tour et répond « Invalid word ».
-          if (error instanceof Error && error.message === "Invalid word") {
-            return json({ error: "Invalid word" }, headers, 400);
-          }
-          return json({ error: "Failed to save word" }, headers, 500);
-        }
-      }
-      return null;
     }
 
     // === API: Analyse (diff + croisement des détections grammaticales) et journal ===

@@ -110,9 +110,8 @@ bun scripts/comparaison/rapport.ts --reference moteur-reference.json --experimen
   Pour comparer à réponse du modèle égale, chaque texte du corpus du correcteur
   (`tests/fixtures/correcteur/corpus.ts`) a un corrigé écrit à la main
   (`scripts/comparaison/corriges.ts`, étiquette `v0.5.1`). Les « fautes de référence » sont les
-  modifications de
-  ce corrigé, hors ponctuation : 92 fautes sur 18 textes. Le résultat « dans l'application »
-  est celui de `analyze()`, le code de production.
+  modifications de ce corrigé, hors ponctuation : 92 fautes sur 18 textes. Le résultat « dans
+  l'application » est celui de `analyze()`, le code de production.
 - Second jeu, plus large : 1 000 phrases fautives et 1 000 phrases correctes tirées des exemples
   des fichiers de règles de LanguageTool.
 - **Limites.** Corrigés d'une seule main, sans vrai modèle de langage : un modèle reformule

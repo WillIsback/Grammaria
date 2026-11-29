@@ -13,7 +13,7 @@
 //!   d'initialisation de la fenêtre en mode autotest : sans lui, l'amorce ne
 //!   charge même pas la page d'autotest.
 //!
-//! En mode autotest, les données (journal, réglages, mots valides) vont dans un
+//! En mode autotest, les données (journal, réglages) vont dans un
 //! dossier neuf à côté du fichier de résultats, jamais dans celui de
 //! l'utilisateur, et un délai maximal ferme l'application (code 1) si la page
 //! ne rend pas ses résultats : une page blanche ne bloque pas la CI. La clé API

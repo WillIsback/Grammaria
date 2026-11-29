@@ -32,7 +32,7 @@ rusqlite = { version = "0.37", features = ["bundled", "hooks", "limits"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tokio = { version = "1", features = ["macros", "sync"] }
-# Validation des réglages et des mots valides (déjà dans l'arbre de Tauri).
+# Masquage des textes dans les messages d'erreur et le journal technique (déjà dans l'arbre de Tauri).
 regex = "1"
 url = "2"
 # Clé API du modèle dans le trousseau du système (trousseau.rs) : keyring-core
