@@ -21,6 +21,7 @@ import {
   type SyntheseExport,
   validerTexteExport,
 } from "../../src/analysis/progression/export.ts";
+import { arrondi } from "../../src/analysis/nombres.ts";
 
 export interface FichierLu {
   nom: string;
@@ -75,7 +76,6 @@ export interface Agregat {
 }
 
 const PAR_MOTS = 1000;
-const arrondi = (n: number, chiffres = 1) => Math.round(n * 10 ** chiffres) / 10 ** chiffres;
 const taux = (fautes: number, mots: number) => (mots > 0 ? (fautes / mots) * PAR_MOTS : null);
 
 function evolution(fa: number, ma: number, fd: number, md: number): number | null {

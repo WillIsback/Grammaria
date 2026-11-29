@@ -10,16 +10,17 @@
  * règle (« la règle a été employée correctement dans un texte »), jamais le
  * mot ni la phrase.
  */
-import { paireDuMot } from "../fiches";
+import { MOT } from "../diff";
+import { PREFIXE_PAIRE, paireDuMot } from "../fiches";
 
 /** Vrai si l'on sait reconnaître les emplois corrects de la règle. */
 export function detecteEmplois(ruleKey: string): boolean {
-  return ruleKey.startsWith("PAIRE:");
+  return ruleKey.startsWith(PREFIXE_PAIRE);
 }
 
 // Un mot, apostrophes et traits d'union internes compris : « c'est » est une
 // forme de paire, « qu'on » et « sont-ils » n'en sont pas.
-const MOT_RE = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
+const MOT_RE = new RegExp(MOT, "gu");
 
 /**
  * Règles de type paire employées correctement dans `original` : au moins une

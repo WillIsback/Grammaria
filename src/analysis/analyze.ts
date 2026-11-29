@@ -159,6 +159,26 @@ function categorieFixe(rule: LTMatch["rule"]): { categoryId: string; categoryNam
  * modifié le passage : ce croisement écarte les faux positifs. Une modification
  * sans détection correspondante reste visible mais n'est ni classée ni comptée.
  */
+/** Faute reconnue par Grammaria lui-même (fiche ou accord) : toujours comptée. */
+function fauteInterne(
+  ruleKey: string,
+  source: "fiche" | "accord",
+  categoryId: string,
+  categoryName: string,
+  titre: string,
+): Fault {
+  return {
+    ruleKey,
+    source,
+    categoryId,
+    categoryName,
+    issueType: "grammar",
+    message: titre,
+    label: titre,
+    counted: true,
+  };
+}
+
 export function analyze(original: string, corrected: string, matches: LTMatch[]): Analysis {
   const used = new Set<LTMatch>();
   const corrections: AnalyzedCorrection[] = [];
@@ -176,16 +196,7 @@ export function analyze(original: string, corrected: string, matches: LTMatch[])
     let faults: Fault[];
     if (ficheKey) {
       faults = [
-        {
-          ruleKey: ficheKey,
-          source: "fiche",
-          categoryId: "CONFUSION",
-          categoryName: "Confusion de mots",
-          issueType: "grammar",
-          message: FICHES[ficheKey].titre,
-          label: FICHES[ficheKey].titre,
-          counted: true,
-        },
+        fauteInterne(ficheKey, "fiche", "CONFUSION", "Confusion de mots", FICHES[ficheKey].titre),
       ];
     } else {
       faults = overlapping.map((m) => ({
@@ -199,18 +210,7 @@ export function analyze(original: string, corrected: string, matches: LTMatch[])
       }));
     }
     if (!ficheKey && faults.length === 0 && detecterAccord(hunk.before, hunk.after)) {
-      faults = [
-        {
-          ruleKey: ACCORD_RULE_KEY,
-          source: "accord",
-          categoryId: "ACCORD",
-          categoryName: "Accord",
-          issueType: "grammar",
-          message: ACCORD_MESSAGE,
-          label: ACCORD_MESSAGE,
-          counted: true,
-        },
-      ];
+      faults = [fauteInterne(ACCORD_RULE_KEY, "accord", "ACCORD", "Accord", ACCORD_MESSAGE)];
     }
     for (const m of overlapping) used.add(m);
 

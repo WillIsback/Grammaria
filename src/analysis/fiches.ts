@@ -91,19 +91,13 @@ export const FICHES: Record<string, Fiche> = {
   },
 };
 
-const GROUPES: string[][] = [
-  ["a", "à"],
-  ["ou", "où"],
-  ["et", "est"],
-  ["on", "ont"],
-  ["son", "sont"],
-  ["ces", "ses"],
-  ["ce", "se"],
-  ["c'est", "s'est"],
-  ["la", "là"],
-  ["sa", "ça"],
-  ["peu", "peut", "peux"],
-];
+/** Préfixe des clés des fiches de type paire (confusions de mots : a / à, on / ont…). */
+export const PREFIXE_PAIRE = "PAIRE:";
+
+/** Formes de chaque paire, lues dans les clés des fiches : « PAIRE:a/à » → a, à. */
+const GROUPES: string[][] = Object.keys(FICHES)
+  .filter((cle) => cle.startsWith(PREFIXE_PAIRE))
+  .map((cle) => cle.slice(PREFIXE_PAIRE.length).split("/"));
 
 const TERMINAISONS = ["ées", "ée", "és", "er", "ez", "é"];
 
@@ -124,7 +118,7 @@ function decouper(mot: string): { radical: string; terminaison: string } | null 
 export function paireDuMot(mot: string): string | null {
   const m = normaliser(mot);
   const groupe = GROUPES.find((g) => g.includes(m));
-  return groupe ? `PAIRE:${groupe.join("/")}` : null;
+  return groupe ? `${PREFIXE_PAIRE}${groupe.join("/")}` : null;
 }
 
 /** Noms en -ail, -eil, -euil dont le verbe double le l : travail / travaille. */
@@ -153,7 +147,7 @@ export function detecterConfusion(avant: string, apres: string): string | null {
     GROUPES.find((groupe) => groupe.includes(x) && groupe.includes(y));
 
   const groupe = paire(a, b);
-  if (groupe) return `PAIRE:${groupe.join("/")}`;
+  if (groupe) return `${PREFIXE_PAIRE}${groupe.join("/")}`;
 
   // Mot composé : « la-bas → là-bas », « celle-la → celle-là ». Limité à
   // la / là : pour « peu-être → peut-être », le test de la fiche peu / peut

@@ -13,6 +13,8 @@
  */
 import { compterEtats, type EtatCycle } from "../regles/cycle";
 import { libelleSansFiche } from "../fiches";
+import { arrondi } from "../nombres";
+import { REGLE_ORTHOGRAPHE } from "../regles/seuils";
 import { noteSur20 } from "../score";
 import { PROGRESSION } from "./reglages";
 
@@ -132,11 +134,6 @@ export interface Progression {
   };
   frequentRules: RegleFrequente[];
 }
-
-const arrondi = (n: number, chiffres = 1) => {
-  const p = 10 ** chiffres;
-  return Math.round(n * p) / p;
-};
 
 /** Lundi 0 h (heure locale) de la semaine contenant `timestamp`. */
 export function debutSemaine(timestamp: number): number {
@@ -260,7 +257,7 @@ export function reglesFrequentes(faults: LigneFaute[], rules: RegleSuivie[]): Re
   return [...compte.entries()]
     .map(([ruleKey, { count, last }]) => {
       const suivie = parCle.get(ruleKey);
-      if (ruleKey === PROGRESSION.regleOrthographe) {
+      if (ruleKey === REGLE_ORTHOGRAPHE) {
         const label = PROGRESSION.libelleOrthographe;
         return { ruleKey, label, categoryName: last.categoryName, count, state: null };
       }
