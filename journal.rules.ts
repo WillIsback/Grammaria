@@ -220,10 +220,6 @@ class EtatsEnMemoire {
     return this.etats.get(ruleKey) ?? null;
   }
 
-  tous(): IterableIterator<RuleState> {
-    return this.etats.values();
-  }
-
   /** Applique un événement, garde l'état et ses transitions. */
   apply(
     ruleKey: string,
@@ -318,6 +314,13 @@ class EtatsEnMemoire {
     }
     return { statements, nombreEtats };
   }
+}
+
+/** Ajoute `valeur` à la liste rangée sous `cle`, en la créant au besoin. */
+function ajouter<K, V>(listes: Map<K, V[]>, cle: K, valeur: V): void {
+  const liste = listes.get(cle);
+  if (liste) liste.push(valeur);
+  else listes.set(cle, [valeur]);
 }
 
 /** Candidat du texte courant, avant la mise à jour de son état. */
@@ -447,9 +450,7 @@ export function planifierSuivi(
 
   const recentes = new Map<string, number[]>();
   for (const f of instantane.fautesRecentes) {
-    const liste = recentes.get(f.ruleKey);
-    if (liste) liste.push(f.at);
-    else recentes.set(f.ruleKey, [f.at]);
+    ajouter(recentes, f.ruleKey, f.at);
   }
   for (const [ruleKey, candidat] of candidats) {
     candidat.state = etats.applyFault(ruleKey, candidat.count, now, recentes.get(ruleKey) ?? []);
@@ -465,18 +466,14 @@ export function planifierSuivi(
   if (options.original !== undefined) {
     const emplois = new Map<string, number[]>();
     for (const e of instantane.emplois ?? []) {
-      const liste = emplois.get(e.ruleKey);
-      if (liste) liste.push(e.at);
-      else emplois.set(e.ruleKey, [e.at]);
+      ajouter(emplois, e.ruleKey, e.at);
     }
     for (const ruleKey of reglesEmployees(options.original, analysis.corrections)) {
       if (candidats.has(ruleKey)) continue;
       const etat = etats.get(ruleKey)?.state;
       if (etat !== "signalee" && etat !== "travaillee") continue;
       etats.log(ruleKey, now, "emploi");
-      const liste = emplois.get(ruleKey);
-      if (liste) liste.push(now);
-      else emplois.set(ruleKey, [now]);
+      ajouter(emplois, ruleKey, now);
     }
     emploisDe = (ruleKey) => emplois.get(ruleKey) ?? [];
   }
@@ -563,9 +560,7 @@ export function planifierRejeu(lignes: unknown[][]): {
     let regles = parTexte.get(f.textId);
     if (!regles) parTexte.set(f.textId, (regles = new Map()));
     regles.set(f.ruleKey, (regles.get(f.ruleKey) ?? 0) + 1);
-    const liste = parRegle.get(f.ruleKey);
-    if (liste) liste.push(f);
-    else parRegle.set(f.ruleKey, [f]);
+    ajouter(parRegle, f.ruleKey, f);
   }
   const datesParRegle = new Map<string, number[]>();
   for (const [ruleKey, liste] of parRegle) {
@@ -685,29 +680,25 @@ export class RuleStore {
    * a déjà reçu sa réponse, ou un choix plus récent l'a remplacé pour la règle.
    */
   async answer(choiceId: number, correct: boolean, now: number): Promise<AnswerResult> {
-    const lire = async () => {
-      const [[choix], [{ n }], etats] = (await this.driver.readMany([
-        {
-          sql: "SELECT rule_key AS ruleKey FROM rule_events WHERE id = ? AND type = 'choix'",
-          params: [choiceId],
-        },
-        // Les événements d'une règle se suivent : un choix est en attente tant
-        // qu'aucun autre choix ni aucune réponse ne le suit.
-        {
-          sql: `SELECT COUNT(*) AS n FROM rule_events
-                WHERE rule_key = (SELECT rule_key FROM rule_events WHERE id = ?1 AND type = 'choix')
-                  AND id > ?1 AND type IN ${TYPES_CHOIX}`,
-          params: [choiceId],
-        },
-        {
-          sql: `SELECT ${SELECT_ETAT} FROM rule_states
-                WHERE rule_key = (SELECT rule_key FROM rule_events WHERE id = ? AND type = 'choix')`,
-          params: [choiceId],
-        },
-      ])) as [{ ruleKey: string }[], { n: number }[], RuleState[]];
-      return { choix, n, state: etats[0] ?? null };
-    };
-    const { choix, n, state } = await lire();
+    const [[choix], [{ n }], [state]] = (await this.driver.readMany([
+      {
+        sql: "SELECT rule_key AS ruleKey FROM rule_events WHERE id = ? AND type = 'choix'",
+        params: [choiceId],
+      },
+      // Les événements d'une règle se suivent : un choix est en attente tant
+      // qu'aucun autre choix ni aucune réponse ne le suit.
+      {
+        sql: `SELECT COUNT(*) AS n FROM rule_events
+              WHERE rule_key = (SELECT rule_key FROM rule_events WHERE id = ?1 AND type = 'choix')
+                AND id > ?1 AND type IN ${TYPES_CHOIX}`,
+        params: [choiceId],
+      },
+      {
+        sql: `SELECT ${SELECT_ETAT} FROM rule_states
+              WHERE rule_key = (SELECT rule_key FROM rule_events WHERE id = ? AND type = 'choix')`,
+        params: [choiceId],
+      },
+    ])) as [{ ruleKey: string }[], { n: number }[], RuleState[]];
     if (!choix) return "unknown";
     if (n > 0 || !state) return "conflict";
 
@@ -801,12 +792,7 @@ export class RuleStore {
 
   /** Toutes les règles suivies, de la plus récemment fautive à la plus ancienne. */
   async list(): Promise<RuleView[]> {
-    const [states, dernieres, emplois] = await this.driver.readMany(REQUETES_LISTE);
-    return vueRegles(
-      states as RuleState[],
-      dernieres as DerniereFaute[],
-      emplois as { ruleKey: string; n: number }[],
-    );
+    return vueReglesLues(await this.driver.readMany(REQUETES_LISTE));
   }
 
   /** Historique daté, du plus récent au plus ancien ; toutes les règles sans `ruleKey`. */
@@ -837,7 +823,17 @@ export const REQUETES_LISTE: readonly Query[] = [
   },
 ];
 
-export function vueRegles(
+/** `vueRegles` sur les lignes de `REQUETES_LISTE`, dans l'ordre des requêtes. */
+export function vueReglesLues(lignes: unknown[][]): RuleView[] {
+  const [states, dernieres, emplois] = lignes;
+  return vueRegles(
+    states as RuleState[],
+    dernieres as DerniereFaute[],
+    emplois as { ruleKey: string; n: number }[],
+  );
+}
+
+function vueRegles(
   states: RuleState[],
   dernieres: DerniereFaute[],
   emplois: { ruleKey: string; n: number }[] = [],
