@@ -1,19 +1,13 @@
 import { useState } from "react";
 import type { FormeChoix } from "../analysis/regles/intervention";
 import type { QuestionRevision } from "../analysis/regles/revision";
+import { LABEL, NEUTRAL, SUCCESS, Trou } from "./InterventionMessage";
 
 interface Props {
   question: QuestionRevision;
   /** Forme cliquée : vraie si c'est la bonne. Appelé une seule fois. */
   onAnswer: (correct: boolean) => void;
 }
-
-const BOX = "mb-3 px-3.5 py-2.5 rounded-xl border text-[13px] leading-relaxed";
-const NEUTRAL = `${BOX} bg-brand-50/70 border-brand-100 text-gray-700
-  dark:bg-brand-500/10 dark:border-brand-500/20 dark:text-gray-200`;
-const SUCCESS = `${BOX} bg-emerald-50/80 border-emerald-100 text-emerald-900
-  dark:bg-emerald-500/10 dark:border-emerald-500/20 dark:text-emerald-100`;
-const LABEL = "font-semibold text-gray-900 dark:text-white";
 
 /**
  * Question de révision posée pendant que le modèle écrit (issue #62) : une
@@ -46,11 +40,7 @@ export function RevisionQuestion({ question, onAnswer }: Props) {
     <div role="group" aria-label="Question de révision" className={NEUTRAL}>
       <p>
         <span className={LABEL}>En attendant · {question.titre}</span> — « {question.avant}
-        <span
-          className="inline-block w-8 mx-0.5 border-b-2 border-brand-500 align-baseline"
-          aria-hidden="true"
-        />
-        <span className="sr-only"> … </span>
+        <Trou />
         {question.apres} »
       </p>
       <div className="mt-2 flex gap-2">

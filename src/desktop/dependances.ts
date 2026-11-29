@@ -82,8 +82,6 @@ function erreurModele(data: { status?: number; message: string; cancelled: boole
 const attendre = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface OptionsModele {
-  /** Premier identifiant de requête (défaut : tiré au hasard, pour survivre à un rechargement). */
-  premierId?: number;
   /** Pause entre deux tentatives d'annulation (défaut : 20 ms). */
   pauseAnnulationMs?: number;
 }
@@ -96,7 +94,7 @@ export function creerModele(api: ApiTauri, options: OptionsModele = {}): ModeleD
   const appeler = invokeSur(api.invoke);
   // Identifiants uniques pour la vie du processus Rust, même si la page est rechargée pendant
   // qu'une requête précédente se termine.
-  let prochainId = options.premierId ?? Math.floor(Math.random() * 2 ** 40) + 1;
+  let prochainId = Math.floor(Math.random() * 2 ** 40) + 1;
   const pause = options.pauseAnnulationMs ?? 20;
 
   /**

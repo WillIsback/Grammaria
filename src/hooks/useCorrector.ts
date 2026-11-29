@@ -87,24 +87,19 @@ export function useCorrector() {
     }
   }, []);
 
-  const localStorageTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   // Cleanup à l'unmount (la sauvegarde différée est annulée par son propre effet)
   useEffect(() => () => abortControllerRef.current?.abort(), []);
 
   // Debounce de la sauvegarde des settings (500ms)
   useEffect(() => {
-    if (localStorageTimeoutRef.current) clearTimeout(localStorageTimeoutRef.current);
-    localStorageTimeoutRef.current = setTimeout(() => {
+    const minuteur = setTimeout(() => {
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
       } catch {
         /* ignore */
       }
     }, 500);
-    return () => {
-      if (localStorageTimeoutRef.current) clearTimeout(localStorageTimeoutRef.current);
-    };
+    return () => clearTimeout(minuteur);
   }, [settings]);
 
   /** Efface le résultat de la correction précédente. */
