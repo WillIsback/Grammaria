@@ -57,3 +57,6 @@ data/
 
 # Paquets du bureau rassemblés par build-desktop.yml (CI)
 /dist-desktop/
+
+# Index CodeGraph (local, reconstruit par `codegraph init`)
+.codegraph/
