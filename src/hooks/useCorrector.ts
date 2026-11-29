@@ -51,6 +51,12 @@ export function useCorrector() {
   const [corrections, setCorrections] = useState<CorrectionEntry[]>([]);
   const [isLoadingText, setIsLoadingText] = useState(false);
   const [isLoadingCorrections, setIsLoadingCorrections] = useState(false);
+  /**
+   * Vrai du lancement jusqu'au texte corrigé complet. `isLoadingText` retombe
+   * dès le premier mot (le bouton Copier est alors utilisable) ; la question de
+   * révision, elle, reste affichée tant que le modèle écrit (issue #62).
+   */
+  const [isWriting, setIsWriting] = useState(false);
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
   const [analysisNotice, setAnalysisNotice] = useState<string | null>(null);
   /** Question de révision posée pendant l'attente de la correction en cours. */
@@ -124,6 +130,7 @@ export function useCorrector() {
 
     isRunningRef.current = true;
     setIsLoadingText(true);
+    setIsWriting(true);
     setIsLoadingCorrections(false);
     clearResult();
 
@@ -182,6 +189,7 @@ export function useCorrector() {
 
       setOutputText(finalText);
       setIsLoadingText(false);
+      setIsWriting(false);
       setIsLoadingCorrections(true);
       setStats((prev) => ({ ...prev, processingTime: duration }));
 
@@ -228,6 +236,7 @@ export function useCorrector() {
     } finally {
       isRunningRef.current = false;
       setIsLoadingText(false);
+      setIsWriting(false);
       setIsLoadingCorrections(false);
       abortControllerRef.current = null;
     }
@@ -249,6 +258,7 @@ export function useCorrector() {
     settings,
     setSettings,
     isLoading: isLoadingText,
+    isWriting,
     isLoadingCorrections,
     error,
     errorDetails,

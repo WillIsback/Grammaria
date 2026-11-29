@@ -24,6 +24,11 @@ interface Props {
   onCopy: (text: string) => void;
   onReset: () => void;
   isLoading: boolean;
+  /**
+   * Vrai tant que le modèle écrit le texte corrigé (`isLoading` retombe dès le
+   * premier mot). Sans cette information, `isLoading` en tient lieu.
+   */
+  isWriting?: boolean;
   isLoadingCorrections?: boolean;
   /** Note sur 20 du texte courant (null tant que l'analyse n'est pas faite). */
   score?: number | null;
@@ -90,6 +95,7 @@ export function Output({
   onCopy,
   onReset,
   isLoading,
+  isWriting,
   isLoadingCorrections,
   score,
   week,
@@ -106,7 +112,7 @@ export function Output({
   // retour reste affiché. L'état de réponse est lié à la question posée.
   const [revisionRepondue, setRevisionRepondue] = useState<number | null>(null);
   const revisionVisible =
-    revision !== null && (isLoading || revisionRepondue === revision.reviewId);
+    revision !== null && ((isWriting ?? isLoading) || revisionRepondue === revision.reviewId);
 
   const [correctionsOpen, setCorrectionsOpen] = useState(true);
 

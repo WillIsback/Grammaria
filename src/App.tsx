@@ -39,6 +39,7 @@ function App() {
     settings,
     setSettings,
     isLoading,
+    isWriting,
     isLoadingCorrections,
     error,
     errorDetails,
@@ -259,6 +260,7 @@ function App() {
               onCopy={handleCopySuccess}
               onReset={handleReset}
               isLoading={isLoading}
+              isWriting={isWriting}
               isLoadingCorrections={isLoadingCorrections}
               score={analysis?.score}
               week={analysis?.week}
