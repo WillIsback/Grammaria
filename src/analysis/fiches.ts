@@ -104,6 +104,22 @@ export const FICHES: Record<string, Fiche> = {
     astuce:
       "Passez la phrase à « je » : si le mot devient « m'y » (elle s'y rend → je m'y rends), écrivez « s'y » ; sinon écrivez « si ».",
   },
+  // Issue #72. « met → mets » et « prêt → prête » restent des accords.
+  "PAIRE:mais/mes/met": {
+    titre: "mais / mes / met",
+    astuce:
+      "Remplacez par « cependant » : si la phrase reste correcte, écrivez « mais ». Mettez au singulier : si « mon » ou « ma » convient, écrivez « mes ». Remplacez par « mettait » : si la phrase reste correcte, écrivez « met ».",
+  },
+  "PAIRE:près/prêt": {
+    titre: "près / prêt",
+    astuce:
+      "Mettez au féminin : si « prête » convient, écrivez « prêt », qui veut dire disposé ou préparé (prêt à partir) ; sinon écrivez « près », qui indique la proximité et ne change jamais (près de la gare).",
+  },
+  "PAIRE:leur/leurs": {
+    titre: "leur / leurs",
+    astuce:
+      "Devant un verbe, remplacez par « lui » : si la phrase reste correcte, écrivez « leur », sans -s (je leur écris). Devant un nom, écrivez « leurs » s'il y a plusieurs choses (leurs dossiers), « leur » s'il n'y en a qu'une (leur voiture).",
+  },
   "TERMINAISON:er/é": {
     titre: "Terminaison -er, -é ou -ez",
     astuce:

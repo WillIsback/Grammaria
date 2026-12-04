@@ -97,6 +97,19 @@ export const EXEMPLES_REVISION: Record<string, readonly ExempleRevision[]> = {
     ex("Elle ", " rend chaque lundi.", "s'y", "si"),
     ex("Dites-moi ", " la date vous convient.", "si", "s'y"),
   ],
+  "PAIRE:mais/mes/met": [
+    ex("J'ai relu le contrat, ", " il manque une signature.", "mais", "mes"),
+    ex("Je vous transmets ", " coordonnées.", "mes", "mais"),
+    ex("Il ", " toujours le client en copie.", "met", "mais"),
+  ],
+  "PAIRE:près/prêt": [
+    ex("Le dossier est ", " pour la signature.", "prêt", "près"),
+    ex("Nos bureaux sont tout ", " de la gare.", "près", "prêt"),
+  ],
+  "PAIRE:leur/leurs": [
+    ex("Je ", " ai transmis le compte rendu.", "leur", "leurs"),
+    ex("Les candidats ont envoyé ", " dossiers complets.", "leurs", "leur"),
+  ],
 
   // Règles du moteur (issue #74). Chaque phrase est vérifiée par le moteur.
   ACCORD_R_PERS_VERBE: [
