@@ -95,6 +95,13 @@ describe("detecterConfusion", () => {
     ["prêt", "près", "PAIRE:près/prêt"],
     ["leurs", "leur", "PAIRE:leur/leurs"],
     ["Leur", "Leurs", "PAIRE:leur/leurs"],
+    // Issue #73 : futur ou conditionnel, radicaux courts compris.
+    ["appellerais", "appellerai", "TERMINAISON:rai/rais"],
+    ["voudrai", "voudrais", "TERMINAISON:rai/rais"],
+    ["Viendrai", "Viendrais", "TERMINAISON:rai/rais"],
+    ["irais", "irai", "TERMINAISON:rai/rais"],
+    ["serai", "serais", "TERMINAISON:rai/rais"],
+    ["aurais", "aurai", "TERMINAISON:rai/rais"],
   ])("%s → %s donne %s", (avant, apres, cle) => {
     expect(detecterConfusion(avant, apres)).toBe(cle);
     expect(FICHES[cle]).toBeDefined();
@@ -123,6 +130,15 @@ describe("detecterConfusion", () => {
     ["met", "mets"],
     ["prêt", "prête"],
     ["près", "après"],
+    // Issue #73 : adjectifs, noms et autres personnes du verbe.
+    ["vrai", "vrais"],
+    ["mai", "mais"],
+    ["rai", "rais"],
+    ["minerai", "minerais"],
+    ["frai", "frais"],
+    ["parlerai", "parlerait"],
+    ["serai", "seras"],
+    ["voudrai", "pourrais"],
   ])("%s → %s n'est pas une confusion connue", (avant, apres) => {
     expect(detecterConfusion(avant, apres)).toBeNull();
   });
@@ -378,6 +394,16 @@ describe("analyze — accords et passages fusionnés", () => {
       "PAIRE:leur/leurs",
       "ACCORD",
     ]);
+  });
+
+  it("un futur corrigé en conditionnel donne la fiche -rai / -rais (issue #73)", () => {
+    const result = analyze(
+      "Si j'avais le temps, je viendrai volontiers.",
+      "Si j'avais le temps, je viendrais volontiers.",
+      [],
+    );
+    expect(result.corrections.map((c) => c.faults[0]?.ruleKey)).toEqual(["TERMINAISON:rai/rais"]);
+    expect(result.corrections[0].fiche).toBe(FICHES["TERMINAISON:rai/rais"]);
   });
 
   it("une reformulation reste non classée", () => {

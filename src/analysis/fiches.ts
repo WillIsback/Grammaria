@@ -125,6 +125,12 @@ export const FICHES: Record<string, Fiche> = {
     astuce:
       "Remplacez le verbe par « vendre » ou « vendu ». Si « vendre » convient, écrivez -er, car c'est un infinitif ; si « vendu » convient, écrivez -é, car c'est un participe passé. La terminaison -ez est réservée au sujet « vous ».",
   },
+  // Issue #73. Pas de suivi des emplois corrects : critère des quatorze jours.
+  "TERMINAISON:rai/rais": {
+    titre: "Futur ou conditionnel : -rai / -rais",
+    astuce:
+      "Remplacez « je » par « nous » : si vous entendez « -rons », écrivez « -rai », le futur ; si vous entendez « -rions », écrivez « -rais », le conditionnel.",
+  },
   "NOM_VERBE:ail/aille": {
     titre: "Nom ou verbe : travail / travaille",
     astuce:
@@ -227,6 +233,19 @@ function nomOuVerbe(a: string, b: string): boolean {
   return verifier(a, b) || verifier(b, a);
 }
 
+/** Verbe en -rai ou -rais, radical d'une lettre au moins : « irai », « voudrais ». */
+const FUTUR_OU_CONDITIONNEL = /^(\p{L}+)rais?$/u;
+/** Mots en -rai qui ne sont pas des verbes : « vrai → vrais » est un accord. */
+const NON_VERBES_EN_RAI = new Set(["vrai", "frai", "minerai", "rai"]);
+
+/** Vrai si « avant → après » passe du futur au conditionnel, ou l'inverse : « viendrai / viendrais ». */
+function futurOuConditionnel(a: string, b: string): boolean {
+  const ma = FUTUR_OU_CONDITIONNEL.exec(a);
+  const mb = FUTUR_OU_CONDITIONNEL.exec(b);
+  if (!ma || !mb || ma[1] !== mb[1]) return false;
+  return !NON_VERBES_EN_RAI.has(`${ma[1]}rai`);
+}
+
 /** Clé de fiche si le remplacement « avant → après » est une confusion connue. */
 export function detecterConfusion(avant: string, apres: string): string | null {
   const a = normaliser(avant);
@@ -252,6 +271,7 @@ export function detecterConfusion(avant: string, apres: string): string | null {
   }
 
   if (nomOuVerbe(a, b)) return "NOM_VERBE:ail/aille";
+  if (futurOuConditionnel(a, b)) return "TERMINAISON:rai/rais";
 
   const da = decouper(a);
   const db = decouper(b);

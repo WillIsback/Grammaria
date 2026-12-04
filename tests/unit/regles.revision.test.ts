@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { FICHES } from "../../src/analysis/fiches";
+import { detecterConfusion, FICHES } from "../../src/analysis/fiches";
 import type { EtatCycle, RuleState } from "../../src/analysis/regles/cycle";
 import { detecteEmplois } from "../../src/analysis/regles/emplois";
 import {
@@ -50,6 +50,16 @@ describe("phrases d'exemple des révisions (issue #62)", () => {
         expect(e.bonne).not.toBe(e.mauvaise);
         expect(`${e.avant}${e.apres}`.length).toBeGreaterThan(10);
       }
+    }
+  });
+});
+
+describe("phrases de révision du futur ou conditionnel (issue #73)", () => {
+  it("chaque phrase oppose les deux formes d'un même verbe", () => {
+    const exemples = EXEMPLES_REVISION["TERMINAISON:rai/rais"];
+    expect(exemples?.length).toBeGreaterThanOrEqual(2);
+    for (const e of exemples) {
+      expect(detecterConfusion(e.mauvaise, e.bonne), e.bonne).toBe("TERMINAISON:rai/rais");
     }
   });
 });

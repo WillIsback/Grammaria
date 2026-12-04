@@ -7,8 +7,8 @@
  *
  * Le journal ne garde aucun texte : la question ne peut pas reprendre une
  * phrase de l'utilisateur. Elle porte donc sur une phrase d'exemple à trou,
- * écrite ici pour chaque fiche de type paire et pour les règles du moteur qui
- * ont une fiche (issue #74). Les phrases de ces dernières sont vérifiées par le
+ * écrite ici pour chaque fiche de type paire, pour le futur ou conditionnel
+ * (issue #73) et pour les règles du moteur qui ont une fiche (issue #74). Les phrases de ces dernières sont vérifiées par le
  * moteur (tests-bun/revision.moteur.test.ts).
  *
  * Logique pure : les états des règles, le nombre de bonnes réponses et
@@ -109,6 +109,11 @@ export const EXEMPLES_REVISION: Record<string, readonly ExempleRevision[]> = {
   "PAIRE:leur/leurs": [
     ex("Je ", " ai transmis le compte rendu.", "leur", "leurs"),
     ex("Les candidats ont envoyé ", " dossiers complets.", "leurs", "leur"),
+  ],
+  "TERMINAISON:rai/rais": [
+    ex("Dès que j'aurai les chiffres, je vous ", ".", "appellerai", "appellerais"),
+    ex("Si j'avais le temps, je ", " volontiers.", "viendrais", "viendrai"),
+    ex("Je ", " savoir si la réunion est maintenue.", "voudrais", "voudrai"),
   ],
 
   // Règles du moteur (issue #74). Chaque phrase est vérifiée par le moteur.
