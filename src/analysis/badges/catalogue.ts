@@ -247,7 +247,7 @@ export const BADGES: readonly DefinitionBadge[] = [
     titre: "Homophones apprivoisés",
     description: "Trois fiches d'homophones (a / à, et / est, on / ont…) sont acquises.",
     critere:
-      "Acquérir 3 fiches d'homophones différentes : a / à, ou / où, et / est, on / ont, son / sont, ces / ses, ce / se, c'est / s'est, la / là, sa / ça, peu / peut / peux.",
+      "Acquérir 3 fiches d'homophones différentes parmi les 18 : a / à, ou / où, et / est, on / ont, son / sont, ces / ses, ce / se, c'est / s'est, la / là, sa / ça, peu / peut / peux, quelle / qu'elle, quand / quant / qu'en, ni / n'y, si / s'y, mais / mes / met, près / prêt, leur / leurs.",
     mesure: "homophonesAcquis",
     seuil: 3,
   },
