@@ -87,6 +87,14 @@ describe("detecterConfusion", () => {
     ["n’y", "ni", "PAIRE:ni/n'y"],
     ["si", "s'y", "PAIRE:si/s'y"],
     ["s’y", "si", "PAIRE:si/s'y"],
+    // Issue #72 : déterminants et mots voisins.
+    ["mes", "mais", "PAIRE:mais/mes/met"],
+    ["Mais", "Mes", "PAIRE:mais/mes/met"],
+    ["mais", "met", "PAIRE:mais/mes/met"],
+    ["près", "prêt", "PAIRE:près/prêt"],
+    ["prêt", "près", "PAIRE:près/prêt"],
+    ["leurs", "leur", "PAIRE:leur/leurs"],
+    ["Leur", "Leurs", "PAIRE:leur/leurs"],
   ])("%s → %s donne %s", (avant, apres, cle) => {
     expect(detecterConfusion(avant, apres)).toBe(cle);
     expect(FICHES[cle]).toBeDefined();
@@ -111,6 +119,10 @@ describe("detecterConfusion", () => {
     ["quand", "quant à"],
     ["si", "s'il"],
     ["ni", "nie"],
+    // Issue #72 : accords et mots voisins.
+    ["met", "mets"],
+    ["prêt", "prête"],
+    ["près", "après"],
   ])("%s → %s n'est pas une confusion connue", (avant, apres) => {
     expect(detecterConfusion(avant, apres)).toBeNull();
   });
@@ -353,6 +365,19 @@ describe("analyze — accords et passages fusionnés", () => {
   it("une confusion à fiche l'emporte sur l'accord", () => {
     const result = analyze("Il a manger.", "Il a mangé.", []);
     expect(result.corrections[0].faults[0].ruleKey).toBe("TERMINAISON:er/é");
+  });
+
+  // Issue #72 : « leur → leurs » relève de la fiche, « petit → petits » reste un accord.
+  it("leur → leurs donne la paire, pas l'accord", () => {
+    const result = analyze(
+      "Ils ont envoyé leur petit dossiers.",
+      "Ils ont envoyé leurs petits dossiers.",
+      [],
+    );
+    expect(result.corrections.map((c) => c.faults[0]?.ruleKey)).toEqual([
+      "PAIRE:leur/leurs",
+      "ACCORD",
+    ]);
   });
 
   it("une reformulation reste non classée", () => {

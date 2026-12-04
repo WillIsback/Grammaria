@@ -36,6 +36,14 @@ describe("reglesEmployees — emplois corrects d'une paire (issue #60)", () => {
     ).toEqual(["PAIRE:ni/n'y", "PAIRE:quand/quant/qu'en", "PAIRE:quelle/qu'elle", "PAIRE:si/s'y"]);
   });
 
+  it("reconnaît les formes des paires de l'issue #72", () => {
+    expect(reglesEmployees("Je leur transmets mes notes, près du bureau.", [])).toEqual([
+      "PAIRE:leur/leurs",
+      "PAIRE:mais/mes/met",
+      "PAIRE:près/prêt",
+    ]);
+  });
+
   it("ne renvoie rien pour un texte sans forme de paire", () => {
     expect(reglesEmployees("Tout va bien aujourd'hui.", [])).toEqual([]);
     expect(reglesEmployees("", [])).toEqual([]);
