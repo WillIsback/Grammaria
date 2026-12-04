@@ -80,6 +80,23 @@ export const EXEMPLES_REVISION: Record<string, readonly ExempleRevision[]> = {
     ex("Il reste ", " de temps avant la réunion.", "peu", "peut"),
     ex("Elle ", " venir dès lundi.", "peut", "peu"),
   ],
+  "PAIRE:quelle/qu'elle": [
+    ex("Je crois ", " a déjà envoyé le devis.", "qu'elle", "quelle"),
+    ex("Dites-moi ", " heure vous conviendrait.", "quelle", "qu'elle"),
+  ],
+  "PAIRE:quand/quant/qu'en": [
+    ex("Prévenez-moi ", " le colis arrivera.", "quand", "quant"),
+    ex("Pour le planning, c'est d'accord ; ", " au budget, il reste à valider.", "quant", "quand"),
+    ex("Demandez-lui ce ", " pense la direction.", "qu'en", "quand"),
+  ],
+  "PAIRE:ni/n'y": [
+    ex("Il ", " a plus de place dans la salle.", "n'y", "ni"),
+    ex("Je n'ai reçu ", " le devis ni la facture.", "ni", "n'y"),
+  ],
+  "PAIRE:si/s'y": [
+    ex("Elle ", " rend chaque lundi.", "s'y", "si"),
+    ex("Dites-moi ", " la date vous convient.", "si", "s'y"),
+  ],
 
   // Règles du moteur (issue #74). Chaque phrase est vérifiée par le moteur.
   ACCORD_R_PERS_VERBE: [

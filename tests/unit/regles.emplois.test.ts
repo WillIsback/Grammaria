@@ -30,6 +30,12 @@ describe("reglesEmployees — emplois corrects d'une paire (issue #60)", () => {
     ]);
   });
 
+  it("reconnaît les formes à apostrophe des nouvelles paires (issue #71)", () => {
+    expect(
+      reglesEmployees("Il n’y reste rien, je crois qu'elle s'y rend quand elle veut.", []),
+    ).toEqual(["PAIRE:ni/n'y", "PAIRE:quand/quant/qu'en", "PAIRE:quelle/qu'elle", "PAIRE:si/s'y"]);
+  });
+
   it("ne renvoie rien pour un texte sans forme de paire", () => {
     expect(reglesEmployees("Tout va bien aujourd'hui.", [])).toEqual([]);
     expect(reglesEmployees("", [])).toEqual([]);

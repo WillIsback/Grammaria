@@ -83,6 +83,27 @@ export const FICHES: Record<string, Fiche> = {
     astuce:
       "Remplacez par « pouvait ». Si la phrase reste correcte, c'est le verbe pouvoir : « peut » avec il ou elle, « peux » avec je ou tu. Sinon écrivez « peu », le contraire de « beaucoup ».",
   },
+  // Issue #71. Au singulier seulement : « quelle → quelles » reste un accord.
+  "PAIRE:quelle/qu'elle": {
+    titre: "quelle / qu'elle",
+    astuce:
+      "Remplacez par « qu'il ». Si la phrase reste correcte, écrivez « qu'elle », car c'est « que » suivi de « elle » ; sinon écrivez « quelle », qui accompagne un nom ou une question.",
+  },
+  "PAIRE:quand/quant/qu'en": {
+    titre: "quand / quant / qu'en",
+    astuce:
+      "Remplacez par « lorsque » : si la phrase reste correcte, écrivez « quand ». Devant « à » ou « au », au sens de « pour ce qui est de », écrivez « quant ». Sinon, c'est « que » suivi de « en » : « qu'en ».",
+  },
+  "PAIRE:ni/n'y": {
+    titre: "ni / n'y",
+    astuce:
+      "« Ni » sert à énumérer dans une négation : ni le devis ni la facture. Dans tous les autres cas, écrivez « n'y », « ne » suivi de « y » : il n'y a pas, je n'y vais pas.",
+  },
+  "PAIRE:si/s'y": {
+    titre: "si / s'y",
+    astuce:
+      "Passez la phrase à « je » : si le mot devient « m'y » (elle s'y rend → je m'y rends), écrivez « s'y » ; sinon écrivez « si ».",
+  },
   "TERMINAISON:er/é": {
     titre: "Terminaison -er, -é ou -ez",
     astuce:

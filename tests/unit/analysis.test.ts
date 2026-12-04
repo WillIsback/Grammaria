@@ -77,6 +77,16 @@ describe("detecterConfusion", () => {
     ["conseil", "conseille", "NOM_VERBE:ail/aille"],
     ["réveil", "réveillé", "NOM_VERBE:ail/aille"],
     ["accueil", "accueillent", "NOM_VERBE:ail/aille"],
+    // Issue #71 : pronoms et conjonctions, apostrophe droite ou courbe.
+    ["quelle", "qu'elle", "PAIRE:quelle/qu'elle"],
+    ["Qu’elle", "Quelle", "PAIRE:quelle/qu'elle"],
+    ["quant", "quand", "PAIRE:quand/quant/qu'en"],
+    ["quand", "qu'en", "PAIRE:quand/quant/qu'en"],
+    ["Quand", "Quant", "PAIRE:quand/quant/qu'en"],
+    ["ni", "n'y", "PAIRE:ni/n'y"],
+    ["n’y", "ni", "PAIRE:ni/n'y"],
+    ["si", "s'y", "PAIRE:si/s'y"],
+    ["s’y", "si", "PAIRE:si/s'y"],
   ])("%s → %s donne %s", (avant, apres, cle) => {
     expect(detecterConfusion(avant, apres)).toBe(cle);
     expect(FICHES[cle]).toBeDefined();
@@ -95,6 +105,12 @@ describe("detecterConfusion", () => {
     ["pareil", "pareille"],
     ["travail", "travaux"],
     ["travail", "travailleur"],
+    // Issue #71 : accords, formes en deux mots et mots voisins.
+    ["quelle", "quelles"],
+    ["qu'elle", "qu'elles"],
+    ["quand", "quant à"],
+    ["si", "s'il"],
+    ["ni", "nie"],
   ])("%s → %s n'est pas une confusion connue", (avant, apres) => {
     expect(detecterConfusion(avant, apres)).toBeNull();
   });
