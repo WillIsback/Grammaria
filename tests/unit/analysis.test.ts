@@ -230,6 +230,26 @@ describe("analyze", () => {
     expect(result.corrections.every((c) => c.faults.length === 0)).toBe(true);
   });
 
+  it("joint la fiche d'une règle du moteur qui en a une (issue #74)", () => {
+    const original = "Les rues était calmes.";
+    const result = analyze(original, "Les rues étaient calmes.", [
+      match(original, "était", { id: "ACCORD_SUJET_VERBE" }),
+    ]);
+    expect(result.corrections[0].fiche).toBe(FICHES.ACCORD_SUJET_VERBE);
+    expect(result.corrections[0].faults[0]).toMatchObject({
+      ruleKey: "ACCORD_SUJET_VERBE",
+      source: "lt",
+    });
+  });
+
+  it("pas de fiche pour une règle du moteur qui n'en a pas", () => {
+    const original = "Les rues était calmes.";
+    const result = analyze(original, "Les rues étaient calmes.", [
+      match(original, "était", { id: "REGLE_SANS_FICHE" }),
+    ]);
+    expect(result.corrections[0].fiche).toBeNull();
+  });
+
   it("reconnaît une confusion connue même sans LanguageTool et joint sa fiche", () => {
     const result = analyze("Il a aller a la plage.", "Il a aller à la plage.", []);
     expect(result.corrections).toHaveLength(1);

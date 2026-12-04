@@ -1,7 +1,7 @@
 import type { LTMatch } from "../types";
 import { ACCORD_MESSAGE, ACCORD_RULE_KEY, detecterAccord } from "./accord";
 import { countWords, diffHunks, type Hunk } from "./diff";
-import { detecterConfusion, FICHES, type Fiche } from "./fiches";
+import { detecterConfusion, FICHES, ficheDe, type Fiche } from "./fiches";
 import { noteSur20 } from "./score";
 
 interface Fault {
@@ -224,7 +224,10 @@ export function analyze(original: string, corrected: string, matches: LTMatch[])
       avant: hunk.before,
       apres: hunk.after,
       faults,
-      fiche: ficheKey ? FICHES[ficheKey] : null,
+      // Fiche de la confusion reconnue, sinon celle de la première règle du moteur qui en a une.
+      fiche: ficheKey
+        ? FICHES[ficheKey]
+        : (faults.map((f) => ficheDe(f.ruleKey)).find(Boolean) ?? null),
     });
   }
 

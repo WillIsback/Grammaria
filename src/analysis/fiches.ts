@@ -4,6 +4,10 @@
  * Les confusions les plus courantes (homophones, terminaisons -er/-é) sont
  * reconnues directement dans le diff, sans dépendre de LanguageTool : la clé
  * est donc stable quel que soit le moteur.
+ *
+ * Les règles du moteur les plus fréquentes ont aussi leur fiche, sous
+ * l'identifiant de la règle (issue #74) : elle donne le titre et l'astuce
+ * affichés à la place du libellé technique du moteur.
  */
 
 export interface Fiche {
@@ -89,7 +93,56 @@ export const FICHES: Record<string, Fiche> = {
     astuce:
       "Mettez « un » ou « le » devant le mot. Si la phrase reste correcte, écrivez le nom en -ail, -eil ou -euil (« un travail », « un conseil »), car c'est une chose ; sinon écrivez le verbe, qui double le l : « je travaille », « ils travaillent », « j'ai travaillé ».",
   },
+
+  // Règles du moteur (issue #74), choisies sur le corpus de test.
+  ACCORD_R_PERS_VERBE: {
+    titre: "Accord du verbe avec je, tu, il…",
+    astuce:
+      "Regardez le pronom juste avant le verbe : « tu » appelle un -s, « ils » ou « elles » un -nt ; « il », « elle », « on » ou « ça » n'en prennent pas.",
+  },
+  D_N: {
+    titre: "Accord du nom avec son déterminant",
+    astuce:
+      "Regardez le petit mot devant le nom : « les », « des », « ces », « plusieurs » demandent un nom au pluriel.",
+  },
+  AGREEMENT_POSTPONED_ADJ: {
+    titre: "Accord de l'adjectif après le nom",
+    astuce: "L'adjectif prend le genre et le nombre du nom qu'il suit : une mise à jour gratuite.",
+  },
+  ACCORD_SUJET_VERBE: {
+    titre: "Accord du verbe avec son sujet",
+    astuce: "Remplacez le sujet par « il » ou « ils » : le verbe s'accorde comme avec ce pronom.",
+  },
+  QUE_AVOIR: {
+    titre: "Participe passé avec avoir, après « que »",
+    astuce:
+      "Avec avoir, le participe s'accorde avec « que » quand celui-ci est placé avant : les documents que vous avez envoyés.",
+  },
+  P_V_PAS: {
+    titre: "« Ne » oublié dans une négation",
+    astuce:
+      "À l'écrit, une négation a deux mots : « ne… pas ». Devant une voyelle, « ne » devient « n' ».",
+  },
+  ETRE_VPPA_OU_ADJ: {
+    titre: "Participe passé avec être",
+    astuce: "Avec être, le participe s'accorde avec le sujet : la salle est réservée.",
+  },
+  PRONSUJ_NONVERBE: {
+    titre: "Nom écrit à la place du verbe",
+    astuce:
+      "Remplacez par « je vous envoyais ». Si la phrase reste correcte, écrivez le verbe, « envoie », et non le nom, « envoi ».",
+  },
+  AGREEMENT_TOUT_LE: {
+    titre: "Accord de « tout » devant le, la, les",
+    astuce:
+      "« Tout » prend le genre et le nombre du nom qui suit : tout le monde, toute l'équipe, tous les dossiers.",
+  },
 };
+
+/** Fiche de la règle `ruleKey`, ou null. Seules les clés propres de `FICHES` comptent. */
+export function ficheDe(ruleKey: string): Fiche | null {
+  return Object.hasOwn(FICHES, ruleKey) ? FICHES[ruleKey] : null;
+}
 
 /** Préfixe des clés des fiches de type paire (confusions de mots : a / à, on / ont…). */
 export const PREFIXE_PAIRE = "PAIRE:";
