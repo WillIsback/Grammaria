@@ -42,6 +42,7 @@ describe("phrases d'exemple des révisions (issue #62)", () => {
 
   it("les deux formes d'une phrase appartiennent à la paire et diffèrent", () => {
     for (const [ruleKey, exemples] of Object.entries(EXEMPLES_REVISION)) {
+      if (!detecteEmplois(ruleKey)) continue;
       const formes = ruleKey.slice("PAIRE:".length).split("/");
       for (const e of exemples) {
         expect(formes, `${ruleKey} : ${e.bonne}`).toContain(e.bonne);
@@ -50,6 +51,59 @@ describe("phrases d'exemple des révisions (issue #62)", () => {
         expect(`${e.avant}${e.apres}`.length).toBeGreaterThan(10);
       }
     }
+  });
+});
+
+/** Règles du moteur dotées d'une fiche et de questions de révision (issue #74). */
+const REGLES_MOTEUR = [
+  "ACCORD_R_PERS_VERBE",
+  "D_N",
+  "AGREEMENT_POSTPONED_ADJ",
+  "ACCORD_SUJET_VERBE",
+  "QUE_AVOIR",
+  "P_V_PAS",
+  "ETRE_VPPA_OU_ADJ",
+  "PRONSUJ_NONVERBE",
+  "AGREEMENT_TOUT_LE",
+];
+
+describe("fiches et révisions des règles du moteur (issue #74)", () => {
+  it("chacune a une fiche d'une ligne et au moins deux phrases", () => {
+    for (const ruleKey of REGLES_MOTEUR) {
+      const fiche = FICHES[ruleKey];
+      expect(fiche?.titre, ruleKey).toBeTruthy();
+      expect(fiche.astuce.length, ruleKey).toBeGreaterThan(20);
+      expect(fiche.astuce, ruleKey).not.toContain("\n");
+      expect(EXEMPLES_REVISION[ruleKey]?.length, ruleKey).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("toute règle qui a des phrases de révision a une fiche", () => {
+    for (const ruleKey of Object.keys(EXEMPLES_REVISION)) {
+      expect(Object.hasOwn(FICHES, ruleKey), ruleKey).toBe(true);
+    }
+  });
+
+  it("les deux formes d'une phrase diffèrent et la phrase est une phrase", () => {
+    for (const ruleKey of REGLES_MOTEUR) {
+      for (const e of EXEMPLES_REVISION[ruleKey]) {
+        const phrase = `${e.avant}${e.bonne}${e.apres}`;
+        expect(e.bonne, phrase).not.toBe(e.mauvaise);
+        expect(phrase, ruleKey).toMatch(/^\p{Lu}.*[.!?]$/u);
+      }
+    }
+  });
+
+  it("propose une règle du moteur en révision, avec le titre et l'astuce de sa fiche", () => {
+    const q = choisirRevision([etat("ACCORD_SUJET_VERBE", "travaillee")], aucune, NOW, () => 0);
+    expect(q).toMatchObject({
+      ruleKey: "ACCORD_SUJET_VERBE",
+      titre: FICHES.ACCORD_SUJET_VERBE.titre,
+      explication: FICHES.ACCORD_SUJET_VERBE.astuce,
+    });
+    const exemple = EXEMPLES_REVISION.ACCORD_SUJET_VERBE[0];
+    expect(q?.avant).toBe(exemple.avant);
+    expect(q?.formes.map((f) => f.texte).sort()).toEqual([exemple.bonne, exemple.mauvaise].sort());
   });
 });
 

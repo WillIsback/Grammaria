@@ -6,6 +6,7 @@ import { GrammarChecker } from "../grammar.ts";
 import { Journal, SCHEMA_VERSION } from "../journal.ts";
 import { ouvrirPiloteBun } from "../journal.driver.bun.ts";
 import { analyze, regleDuMoteur } from "../src/analysis/analyze.ts";
+import { FICHES } from "../src/analysis/fiches.ts";
 import {
   estIdentifiantRegle,
   type ExportBeta,
@@ -530,7 +531,8 @@ describe("Migration v2 → v3 : les textes sont effacés, l'historique reste", (
         },
       ]);
       expect(regles.map((r) => [r.ruleKey, r.label])).toEqual([
-        ["ACCORD_SUJET_VERBE", "Grammaire"],
+        // Règle à fiche (issue #74) : le titre de la fiche.
+        ["ACCORD_SUJET_VERBE", FICHES.ACCORD_SUJET_VERBE.titre],
         ["FR_SIMPLE_REPLACE_SIMPLE", "Grammaire"],
       ]);
       expect(progression.totals).toMatchObject({ texts: 100, words: 5000, faults: 200 });
