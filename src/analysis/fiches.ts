@@ -1,7 +1,8 @@
 /**
  * Fiches de règles au format « remplacez par X, car Y ».
  *
- * Les confusions les plus courantes (homophones, terminaisons -er/-é) sont
+ * Les confusions les plus courantes (homophones, terminaisons -er/-é et
+ * -rai/-rais) sont
  * reconnues directement dans le diff, sans dépendre de LanguageTool : la clé
  * est donc stable quel que soit le moteur.
  *
