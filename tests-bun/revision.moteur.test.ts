@@ -1,6 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import { GrammarChecker } from "../grammar.ts";
-import { PREFIXE_PAIRE } from "../src/analysis/fiches.ts";
 import { EXEMPLES_REVISION } from "../src/analysis/regles/revision.ts";
 
 /**
@@ -13,7 +12,7 @@ afterAll(() => checker.close());
 
 const REGLES_INTERNES = /^(PAIRE|TERMINAISON|NOM_VERBE):/;
 const phrases = Object.entries(EXEMPLES_REVISION)
-  .filter(([ruleKey]) => !ruleKey.startsWith(PREFIXE_PAIRE) && !REGLES_INTERNES.test(ruleKey))
+  .filter(([ruleKey]) => !REGLES_INTERNES.test(ruleKey))
   .flatMap(([ruleKey, exemples]) => exemples.map((e) => ({ ruleKey, ...e })));
 
 describe("révisions des règles du moteur, vérifiées par le moteur", () => {

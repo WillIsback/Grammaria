@@ -33,7 +33,7 @@ const MAX_FIELD_LENGTH = 2_000;
  * dans le fichier sans que l'utilisateur l'ait choisie : le champ
  * `llmDisableThinking` d'un fichier plus ancien est donc ignoré.
  */
-export const SETTINGS_VERSION = 2;
+const SETTINGS_VERSION = 2;
 
 /** Valide une modification des réglages. Lève une erreur lisible si elle est invalide. */
 export function parseUpdate(input: unknown): SettingsUpdate {
@@ -129,8 +129,7 @@ export function publicSettingsView(
 }
 
 /** Refus d'une adresse avec paramètres (`?…`, `#…`) ou identifiants (`utilisateur:mot-de-passe@`). */
-export const TARGET_EXTRAS_ERROR =
-  "L'adresse du modèle ne doit contenir ni paramètres ni identifiants.";
+const TARGET_EXTRAS_ERROR = "L'adresse du modèle ne doit contenir ni paramètres ni identifiants.";
 
 /**
  * Adresse racine du serveur du modèle : http(s), sans « /v1 » final ni barre
