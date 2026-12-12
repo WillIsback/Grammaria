@@ -101,7 +101,8 @@ Les lots patch ajoutent du code sans jamais en retirer. Avant d'ouvrir un lot **
    abstractions inutiles, restes d'un code d'origine (fork) jamais utilisés, tests
    redondants. Outils :
    analyse de dépendances et d'exports inutilisés (`knip`, `cargo machete`, `cargo udeps`),
-   index de code (CodeGraph) pour les symboles sans appelant.
+   index de code (CodeGraph) pour les symboles sans appelant. Méthode détaillée (mesure,
+   tri des faux positifs, stories chiffrées, mode dry) : skill `codebase-reduction`.
 3. **Réduire** : une user story par zone, dans le lot, avec un objectif chiffré de lignes
    retirées et la règle « comportement inchangé » (les tests existants restent verts).
 4. **Valider** par l'alpha du lot (§4 bis), avec des tests **exhaustifs** quand le ménage
