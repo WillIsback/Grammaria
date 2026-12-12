@@ -21,7 +21,7 @@ Les routes de l'interface (`/api/*`, `/v1/*`) sont traitées par un seul gestion
    journal : bun:sqlite                           journal : SQLite par Rust (db.rs)
    (journal.driver.bun.ts)                        (src/desktop/journal.driver.tauri.ts)
    correcteur : processus grammaria (grammar.ts)  correcteur : moteur lié (correcteur.rs)
-   réglages, mots : fichiers (settings.ts)        réglages, clé, mots : Rust (store.rs)
+   réglages : environnement (config.ts)           réglages, clé, mots : Rust (store.rs)
    modèle : SDK OpenAI                            modèle : relais Rust (llm.rs)
 ```
 
