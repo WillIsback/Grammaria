@@ -62,10 +62,6 @@ COPY src/types.ts ./src/
 # --ignore-scripts : le script "prepare" appelle vp, absent des dépendances de production
 RUN bun install --production --frozen-lockfile --ignore-scripts
 
-# Créer le fichier valid-words.json vide si absent
-RUN mkdir -p public/data && \
-    [ -f public/data/valid-words.json ] || echo '{"words":[]}' > public/data/valid-words.json
-
 # Journal des fautes (SQLite) : monter un volume pour le conserver
 RUN mkdir -p data
 VOLUME /app/data

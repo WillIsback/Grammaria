@@ -88,7 +88,11 @@ Mesures brutes : seuls les résumés sont gardés dans `mesures/` (`rapport.json
 bureau dans Chromium). Les relevés détection par détection (`moteur-reference.json`,
 `moteur-experimental.json`, 59 000 lignes) et le JSON complet de l'autotest
 (`bureau-experimental-autotest.json`) sont dans l'historique git (commit `c3c4b9e`) et se
-régénèrent avec les scripts ci-dessous :
+régénèrent avec les scripts ci-dessous.
+
+Ces scripts (`scripts/comparaison/`) ont été retirés du dépôt à la version 0.6.0 : la
+comparaison était ponctuelle. Ils restent disponibles à l'étiquette `v0.5.1`
+(`git worktree add ../grammaria-0.5.1 v0.5.1`), d'où se lancent les commandes :
 
 ```bash
 # Arbre de la v0.3.0 (git worktree, npm ci) et arbre courant (npm run build:moteur)
@@ -101,13 +105,13 @@ bun scripts/comparaison/rapport.ts --reference moteur-reference.json --experimen
 - Machine : 4 cœurs Intel Xeon 2,1 GHz, 15 Go, Linux. Chaque version est mesurée seule, machine
   au repos. Toutes les mesures de ce rapport ont été refaites pour les deux versions.
 - Les deux versions exposent la même classe `GrammarChecker` et la même route `POST /api/check` :
-  elles sont mesurées par les mêmes scripts (`scripts/comparaison/`).
+  elles sont mesurées par les mêmes scripts (`scripts/comparaison/`, étiquette `v0.5.1`).
 - **Qualité.** L'application ne retient une détection que si le modèle a corrigé le passage.
   Pour comparer à réponse du modèle égale, chaque texte du corpus du correcteur
   (`tests/fixtures/correcteur/corpus.ts`) a un corrigé écrit à la main
-  (`scripts/comparaison/corriges.ts`). Les « fautes de référence » sont les modifications de
-  ce corrigé, hors ponctuation : 92 fautes sur 18 textes. Le résultat « dans l'application »
-  est celui de `analyze()`, le code de production.
+  (`scripts/comparaison/corriges.ts`, étiquette `v0.5.1`). Les « fautes de référence » sont les
+  modifications de ce corrigé, hors ponctuation : 92 fautes sur 18 textes. Le résultat « dans
+  l'application » est celui de `analyze()`, le code de production.
 - Second jeu, plus large : 1 000 phrases fautives et 1 000 phrases correctes tirées des exemples
   des fichiers de règles de LanguageTool.
 - **Limites.** Corrigés d'une seule main, sans vrai modèle de langage : un modèle reformule

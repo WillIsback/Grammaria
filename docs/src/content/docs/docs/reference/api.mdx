@@ -120,9 +120,14 @@ Réponse :
   "formes": [
     { "texte": "on", "correcte": false },
     { "texte": "ont", "correcte": true }
-  ]
+  ],
+  "masque": { "start": 4, "end": 7 }
 }
 ```
+
+La réponse de `POST /api/analyze` porte aussi `tendance` : `null`, ou `{ ruleKey, titre, avant, depuis, motsParTaux }` quand l'une des règles fautives du texte revient moins souvent depuis sa première intervention (taux en fautes pour `motsParTaux` mots).
+
+`masque` donne la position de la bonne forme dans le texte corrigé (fin exclue) : l'écran la masque tant que le choix attend une réponse. Le champ est absent quand la forme n'a pas pu être située.
 
 `choiceId` identifie ce choix précis (c'est l'`id` de l'événement `choix` dans l'historique) : il est à renvoyer à `POST /api/rules/answer`. `avant` et `apres` sont l'extrait de la phrase de part et d'autre de la forme. `formes` est déjà dans l'ordre d'affichage, tiré au hasard par le serveur.
 
@@ -146,12 +151,13 @@ Toutes les règles suivies, de la plus récemment fautive à la plus ancienne.
       "label": "on / ont",
       "categoryName": "Confusion de mots",
       "fiche": { "titre": "on / ont", "astuce": "Remplacez par « avaient »…" },
+      "correctUses": 2,
       "state": "travaillee",
       "stateSince": 1795000000000,
       "occurrences": 9,
       "firstFaultAt": 1794000000000,
       "lastFaultAt": 1795000000000,
-      "tipsShown": 3,
+      "tipsShown": 1,
       "choicesShown": 2,
       "choicesCorrect": 1,
       "choicesWrong": 1,
@@ -192,7 +198,34 @@ Historique daté, du plus récent au plus ancien. `limit` va de 1 à 1000 (200 p
 }
 ```
 
-`type` vaut `observee`, `signalee`, `travaillee`, `acquise` ou `rechute` pour un changement d'état (`from` et `to` sont alors renseignés ; `from` est `null` à la première faute), et `astuce`, `choix`, `reponse_juste` ou `reponse_fausse` pour une sollicitation.
+`type` vaut `observee`, `signalee`, `travaillee`, `acquise` ou `rechute` pour un changement d'état (`from` et `to` sont alors renseignés ; `from` est `null` à la première faute), et `astuce`, `choix`, `reponse_juste` ou `reponse_fausse` pour une sollicitation. Il vaut `emploi` quand une règle suivie a été employée correctement dans un texte (confusions de mots seulement) : l'événement ne porte que la règle et la date.
+
+### `GET /api/revision`
+
+Question de révision à poser pendant l'attente de la correction. Répond toujours 200 : `{ "question": null }` quand aucune règle n'est due (ou en cas de panne), sinon :
+
+```json
+{
+  "question": {
+    "reviewId": 87,
+    "ruleKey": "PAIRE:on/ont",
+    "titre": "on / ont",
+    "explication": "Remplacez par « avaient »…",
+    "avant": "Les clients ",
+    "apres": " confirmé leur venue.",
+    "formes": [
+      { "texte": "ont", "correcte": true },
+      { "texte": "on", "correcte": false }
+    ]
+  }
+}
+```
+
+L'appel journalise la question (événement `revision`) : elle compte comme la sollicitation du jour pour la règle. La phrase est un exemple fixe, pas un texte de l'utilisateur. Le client qui l'affiche ajoute `"revisionPosee": true` au corps de `POST /api/analyze` : le texte ne reçoit alors ni astuce ni choix.
+
+### `POST /api/revision/answer`
+
+Corps : `{ "reviewId": 87, "correct": true }`. Réponses : 200 `{ "recorded": true }`, 400 (corps invalide), 404 (question inconnue), 409 (déjà répondue). L'historique reçoit `revision_juste` ou `revision_fausse`.
 
 ### `POST /api/rules/answer`
 
@@ -337,7 +370,7 @@ Export anonyme de la bêta, au format `grammaria-beta` version 1 (`src/analysis/
   "plateforme": "bureau",
   "participant": "c0ffee12d34e5f6a7b8c9d0e1f2a3b4c",
   "seuils": {
-    "cycle": { "signalementOccurrences": 3, "signalementFenetreJours": 7, "astucesAvantTravail": 3, "acquisitionJoursSansFaute": 14, "acquisitionTextesMin": 5, "acquisitionJoursActifsMin": 3, "travailleesMax": 3, "sollicitationsParRegleEtParJour": 1, "choixLongueurMaxForme": 24, "choixContexteMax": 60 },
+    "cycle": { "signalementOccurrences": 3, "signalementFenetreJours": 7, "astucesAvantTravail": 1, "acquisitionJoursSansFaute": 14, "acquisitionTextesMin": 5, "acquisitionJoursActifsMin": 3, "acquisitionEmploisMin": 5, "travailleesMax": 3, "sollicitationsParRegleEtParJour": 1, "choixLongueurMaxForme": 24, "choixContexteMax": 60 },
     "mesure": { "motsParTaux": 1000, "avantMinimumTextes": 3, "avantMinimumMots": 400, "depuisMinimumTextes": 5, "depuisMinimumMots": 1000 }
   },
   "semaines": [
@@ -449,7 +482,3 @@ Catalogue complet, dans l'ordre d'affichage : chaque badge, obtenu ou non, avec 
 | `progression.detail` | précision éventuelle, en clair |
 
 Cette route est soumise aux mêmes contrôles que les autres routes du journal (en mode bureau : en-tête `Host` local obligatoire). 405 pour une autre méthode que `GET`.
-
-## Mots valides
-
-`GET` et `POST /api/valid-words` lisent et complètent `public/data/valid-words.json`. Ces routes sont héritées d'ai_corrector ; l'interface actuelle ne les utilise pas.

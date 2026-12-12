@@ -10,7 +10,7 @@
  * dixième texte, la règle acquise…). Sur une base existante, les badges déjà
  * mérités reçoivent donc leur vraie date, et non celle de la mise à jour.
  */
-import { FICHES } from "../fiches";
+import { FICHES, PREFIXE_PAIRE } from "../fiches";
 import { debutSemaine, type LigneTexte, volume } from "../progression/calcul";
 import { jourLocal } from "../regles/cycle";
 import { JOUR_MS } from "../regles/seuils";
@@ -21,7 +21,6 @@ import {
   type MesureBadge,
   MOTS_MIN_SANS_FAUTE,
   NOTE_MOYENNE,
-  PREFIXE_HOMOPHONES,
 } from "./catalogue";
 
 /** Un événement de l'historique des règles utile aux badges (`rule_events`). */
@@ -54,19 +53,13 @@ export interface EtatBadge {
   ratio?: number;
 }
 
-/** Dates triées des éléments qui comptent : la valeur est leur nombre. */
-interface Serie {
-  dates: number[];
-}
-
 /** Première date de chaque clé distincte, dans l'ordre chronologique. */
-function premieresDates<T>(items: T[], cle: (item: T) => string, date: (item: T) => number) {
+function premieresDates<T extends { at: number }>(items: T[], cle: (item: T) => string) {
   const vues = new Map<string, number>();
   for (const item of items) {
     const k = cle(item);
-    const at = date(item);
     const deja = vues.get(k);
-    if (deja === undefined || at < deja) vues.set(k, at);
+    if (deja === undefined || item.at < deja) vues.set(k, item.at);
   }
   return [...vues.values()].sort((a, b) => a - b);
 }
@@ -88,10 +81,11 @@ function rechutesSurmontees(evenements: FaitEvenement[]): number[] {
 type MesureSerie = Exclude<MesureBadge, "noteMoyenne">;
 
 /**
- * Séries de chaque mesure, calculées à la demande (et une seule fois) : seules
+ * Dates triées des éléments qui comptent pour chaque mesure (la valeur du
+ * badge est leur nombre), calculées à la demande et une seule fois : seules
  * les mesures des badges évalués coûtent quelque chose.
  */
-function series(faits: FaitsBadges, now: number): (mesure: MesureSerie) => Serie {
+function series(faits: FaitsBadges, now: number): (mesure: MesureSerie) => number[] {
   let textesTries: LigneTexte[] | undefined;
   let evenementsDates: FaitEvenement[] | undefined;
   const textes = () =>
@@ -100,33 +94,17 @@ function series(faits: FaitsBadges, now: number): (mesure: MesureSerie) => Serie
   const acquises = () => evenements().filter((e) => e.type === "acquise");
   const calculs: Record<MesureSerie, () => number[]> = {
     textes: () => textes().map((t) => t.at),
-    jours: () =>
-      premieresDates(
-        textes(),
-        (t) => jourLocal(t.at),
-        (t) => t.at,
-      ),
-    semaines: () =>
-      premieresDates(
-        textes(),
-        (t) => String(debutSemaine(t.at)),
-        (t) => t.at,
-      ),
+    jours: () => premieresDates(textes(), (t) => jourLocal(t.at)),
+    semaines: () => premieresDates(textes(), (t) => String(debutSemaine(t.at))),
     textesSansFaute: () =>
       textes()
         .filter((t) => t.faults === 0 && t.words >= MOTS_MIN_SANS_FAUTE)
         .map((t) => t.at),
-    reglesAcquises: () =>
-      premieresDates(
-        acquises(),
-        (e) => e.ruleKey,
-        (e) => e.at,
-      ),
+    reglesAcquises: () => premieresDates(acquises(), (e) => e.ruleKey),
     homophonesAcquis: () =>
       premieresDates(
-        acquises().filter((e) => e.ruleKey.startsWith(PREFIXE_HOMOPHONES) && e.ruleKey in FICHES),
+        acquises().filter((e) => e.ruleKey.startsWith(PREFIXE_PAIRE) && e.ruleKey in FICHES),
         (e) => e.ruleKey,
-        (e) => e.at,
       ),
     rechutesSurmontees: () => rechutesSurmontees(evenements()),
     reponsesJustes: () =>
@@ -135,11 +113,11 @@ function series(faits: FaitsBadges, now: number): (mesure: MesureSerie) => Serie
         .map((e) => e.at)
         .sort((a, b) => a - b),
   };
-  const cache = new Map<MesureSerie, Serie>();
+  const cache = new Map<MesureSerie, number[]>();
   return (mesure) => {
-    let serie = cache.get(mesure);
-    if (!serie) cache.set(mesure, (serie = { dates: calculs[mesure]() }));
-    return serie;
+    let dates = cache.get(mesure);
+    if (!dates) cache.set(mesure, (dates = calculs[mesure]()));
+    return dates;
   };
 }
 
@@ -196,7 +174,7 @@ export function evaluerBadges(
   const parMesure = series(faits, now);
   return definitions.map((def) => {
     if (def.mesure === "noteMoyenne") return evaluerNoteMoyenne(def, faits, now);
-    const { dates } = parMesure(def.mesure);
+    const dates = parMesure(def.mesure);
     return {
       id: def.id,
       rempliLe: dates.length >= def.seuil ? dates[def.seuil - 1] : null,

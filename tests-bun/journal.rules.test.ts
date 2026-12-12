@@ -3,7 +3,16 @@ import { describe, expect, it } from "bun:test";
 import { type Journal, SCHEMA_VERSION } from "../journal.ts";
 import { analyze } from "../src/analysis/analyze.ts";
 import { SEUILS } from "../src/analysis/regles/seuils.ts";
-import { avecBase, corriger, DAY, FAUTE_ON, jour, ouvrirJournal, SANS_FAUTE } from "./helpers.ts";
+import {
+  avecBase,
+  corriger,
+  DAY,
+  EMPLOI_ON,
+  FAUTE_ON,
+  jour,
+  ouvrirJournal,
+  SANS_FAUTE,
+} from "./helpers.ts";
 
 const ON = "PAIRE:on/ont";
 
@@ -65,7 +74,9 @@ describe("Journal — cycle de vie des règles", () => {
     expect((await corriger(journal, FAUTE_ON, jour(0) + 2000)).intervention?.type).toBe("astuce");
     expect((await corriger(journal, FAUTE_ON, jour(0) + 3000)).intervention).toBeNull();
     expect(await regle(journal)).toMatchObject({ tipsShown: 1, occurrences: 4 });
-    expect((await corriger(journal, FAUTE_ON, jour(1))).intervention?.type).toBe("astuce");
+    // Le lendemain, le budget est de nouveau disponible. La règle a déjà reçu
+    // son astuce : la faute la fait passer en « travaillée » (issue #61).
+    expect((await corriger(journal, FAUTE_ON, jour(1))).intervention?.type).toBe("choix");
   });
 
   it("propose les deux formes quand la faute persiste après les astuces", async () => {
@@ -75,9 +86,12 @@ describe("Journal — cycle de vie des règles", () => {
     for (let i = 0; i < SEUILS.astucesAvantTravail; i++) {
       expect((await corriger(journal, FAUTE_ON, jour(i) + 2000)).intervention?.type).toBe("astuce");
     }
-    expect(await regle(journal)).toMatchObject({ state: "signalee", tipsShown: 3 });
+    expect(await regle(journal)).toMatchObject({
+      state: "signalee",
+      tipsShown: SEUILS.astucesAvantTravail,
+    });
 
-    const choix = await corriger(journal, FAUTE_ON, jour(3), () => 0.9);
+    const choix = await corriger(journal, FAUTE_ON, jour(SEUILS.astucesAvantTravail), () => 0.9);
     expect(choix.intervention).toEqual({
       type: "choix",
       choiceId: expect.any(Number),
@@ -90,12 +104,15 @@ describe("Journal — cycle de vie des règles", () => {
         { texte: "on", correcte: false },
         { texte: "ont", correcte: true },
       ],
+      // Position de « ont » dans le texte corrigé, à masquer à l'écran (issue #59).
+      masque: { start: 10, end: 13 },
     });
     expect(await regle(journal)).toMatchObject({ state: "travaillee", choicesShown: 1 });
 
     // Une seule sollicitation par jour : bouton Copier normal ensuite.
-    expect((await corriger(journal, FAUTE_ON, jour(3) + 1000)).intervention).toBeNull();
-    expect((await corriger(journal, FAUTE_ON, jour(4))).intervention?.type).toBe("choix");
+    const jourDuChoix = jour(SEUILS.astucesAvantTravail);
+    expect((await corriger(journal, FAUTE_ON, jourDuChoix + 1000)).intervention).toBeNull();
+    expect((await corriger(journal, FAUTE_ON, jourDuChoix + DAY)).intervention?.type).toBe("choix");
   });
 
   it("rattache la réponse à un choix précis, une seule fois", async () => {
@@ -208,12 +225,12 @@ describe("Journal — cycle de vie des règles", () => {
 
     // Usage réel, mais 14 jours pas encore écoulés.
     for (let i = 1; i <= 5; i++) {
-      expect((await corriger(journal, SANS_FAUTE, dernier + i * DAY)).reussites).toEqual([]);
+      expect((await corriger(journal, EMPLOI_ON, dernier + i * DAY)).reussites).toEqual([]);
     }
-    expect((await corriger(journal, SANS_FAUTE, dernier + 13 * DAY)).reussites).toEqual([]);
+    expect((await corriger(journal, EMPLOI_ON, dernier + 13 * DAY)).reussites).toEqual([]);
 
     const acquis = dernier + SEUILS.acquisitionJoursSansFaute * DAY;
-    expect(await corriger(journal, SANS_FAUTE, acquis)).toEqual({
+    expect(await corriger(journal, EMPLOI_ON, acquis)).toEqual({
       intervention: null,
       reussites: [{ ruleKey: ON, titre: "on / ont" }],
     });
@@ -223,7 +240,7 @@ describe("Journal — cycle de vie des règles", () => {
       relapses: 0,
     });
     // Le message de réussite n'est donné qu'une fois.
-    expect((await corriger(journal, SANS_FAUTE, acquis + DAY)).reussites).toEqual([]);
+    expect((await corriger(journal, EMPLOI_ON, acquis + DAY)).reussites).toEqual([]);
 
     const rechute = await corriger(journal, FAUTE_ON, acquis + 2 * DAY);
     expect(rechute.intervention).toMatchObject({ type: "astuce", ruleKey: ON });
@@ -237,7 +254,7 @@ describe("Journal — cycle de vie des règles", () => {
     const types = (await journal.ruleEvents({ ruleKey: ON, limit: 1000 }))
       .map((e) => e.type)
       .reverse();
-    expect(types.filter((t) => !["astuce", "choix"].includes(t))).toEqual([
+    expect(types.filter((t) => !["astuce", "choix", "emploi"].includes(t))).toEqual([
       "observee",
       "signalee",
       "travaillee",
@@ -584,8 +601,10 @@ describe("Journal — migration du schéma", () => {
         ["PAIRE:a/à", "observee", 1],
       ]);
       expect((await journal.badges.obtained()).get("premier-texte")).toBe(jour(0));
-      for (const n of [3, 4, 5]) {
-        expect((await corriger(journal, FAUTE_ON, jour(n))).intervention?.type).toBe("astuce");
+      // Une astuce, puis le choix à deux formes dès la faute suivante (issue #61).
+      expect((await corriger(journal, FAUTE_ON, jour(3))).intervention?.type).toBe("astuce");
+      for (const n of [4, 5]) {
+        expect((await corriger(journal, FAUTE_ON, jour(n))).intervention?.type).toBe("choix");
       }
       const choix = (await corriger(journal, FAUTE_ON, jour(6))).intervention;
       if (choix?.type !== "choix") throw new Error("choix attendu");
@@ -597,7 +616,7 @@ describe("Journal — migration du schéma", () => {
       await journal.close();
 
       const reouvert = await ouvrirJournal(path);
-      expect(await regle(reouvert)).toMatchObject({ choicesShown: 1, choicesCorrect: 1 });
+      expect(await regle(reouvert)).toMatchObject({ choicesShown: 3, choicesCorrect: 1 });
       await reouvert.purge();
       expect(await reouvert.rules()).toEqual([]);
       expect((await reouvert.badges.obtained()).size).toBe(0);
@@ -609,6 +628,214 @@ describe("Journal — migration du schéma", () => {
     await avecBase(async (path) => {
       await (await ouvrirJournal(path)).close();
       expect(contenu(path).version).toBe(SCHEMA_VERSION);
+    });
+  });
+});
+
+describe("Journal — emplois corrects (issue #60)", () => {
+  const signaler = async (journal: Journal) => {
+    for (let i = 0; i < SEUILS.signalementOccurrences; i++) {
+      await corriger(journal, FAUTE_ON, jour(0) + i * 1000);
+    }
+  };
+  const emplois = async (journal: Journal) =>
+    (await journal.ruleEvents({ limit: 1000 })).filter((e) => e.type === "emploi");
+
+  it("journalise l'emploi correct d'une règle suivie, sans rien d'autre que la règle et la date", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    await signaler(journal);
+    await corriger(journal, EMPLOI_ON, jour(1));
+    expect(await emplois(journal)).toEqual([
+      { id: expect.any(Number), ruleKey: ON, at: jour(1), type: "emploi", from: null, to: null },
+    ]);
+  });
+
+  it("ne journalise rien pour une règle qui n'est pas suivie", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    await corriger(journal, FAUTE_ON, jour(0));
+    await corriger(journal, EMPLOI_ON, jour(1));
+    expect(await emplois(journal)).toEqual([]);
+  });
+
+  it("ne compte pas d'emploi correct dans un texte qui contient la faute", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    await signaler(journal);
+    await corriger(
+      journal,
+      ["Ils ont dit qu'ils on fini.", "Ils ont dit qu'ils ont fini."],
+      jour(1),
+    );
+    expect(await emplois(journal)).toEqual([]);
+  });
+
+  it("expose le nombre d'emplois corrects depuis la dernière faute", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    await corriger(journal, EMPLOI_ON, jour(-1));
+    await signaler(journal);
+    expect(await regle(journal)).toMatchObject({ correctUses: 0 });
+    await corriger(journal, EMPLOI_ON, jour(1));
+    await corriger(journal, EMPLOI_ON, jour(2));
+    expect(await regle(journal)).toMatchObject({ correctUses: 2 });
+    // Une nouvelle faute remet le compte à zéro.
+    await corriger(journal, FAUTE_ON, jour(3));
+    expect(await regle(journal)).toMatchObject({ correctUses: 0 });
+  });
+
+  it("ne donne pas de compte pour une règle sans détection d'emploi", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    const accord: [string, string] = ["Les enfant joue dehors.", "Les enfants jouent dehors."];
+    await corriger(journal, accord, jour(0));
+    const regles = await journal.rules();
+    expect(regles.length).toBeGreaterThan(0);
+    for (const r of regles) expect(r.correctUses).toBeNull();
+  });
+
+  it("une paire jamais employée ne devient pas acquise, même après le délai", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    await signaler(journal);
+    const debut = SEUILS.acquisitionJoursSansFaute + 1;
+    for (let i = 0; i < SEUILS.acquisitionTextesMin + 2; i++) {
+      expect((await corriger(journal, SANS_FAUTE, jour(debut + i))).reussites).toEqual([]);
+    }
+    expect(await regle(journal)).toMatchObject({ state: "signalee" });
+  });
+
+  it("devient acquise après des emplois corrects répartis sur plusieurs jours", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    await signaler(journal);
+    const n = SEUILS.acquisitionEmploisMin;
+    // Les premiers emplois ont lieu avant la fin du délai : ils comptent déjà.
+    for (let i = 1; i < n; i++) {
+      expect((await corriger(journal, EMPLOI_ON, jour(i))).reussites).toEqual([]);
+    }
+    const dernier = jour(SEUILS.acquisitionJoursSansFaute + 1);
+    expect((await corriger(journal, EMPLOI_ON, dernier)).reussites).toEqual([
+      { ruleKey: ON, titre: "on / ont" },
+    ]);
+    expect(await regle(journal)).toMatchObject({ state: "acquise", acquiredAt: dernier });
+  });
+});
+
+describe("Journal — tendance d'une règle (issue #63)", () => {
+  const REMPLISSAGE =
+    "Le rapport avance bien et toute cette équipe reste contente du travail accompli. ".repeat(14);
+  const LONG_FAUTE: [string, string] = [
+    `${REMPLISSAGE}Hier, ils on mangé tous les gâteaux.`,
+    `${REMPLISSAGE}Hier, ils ont mangé tous les gâteaux.`,
+  ];
+  const LONG_SANS: [string, string] = [REMPLISSAGE, REMPLISSAGE];
+
+  it("ne donne rien tant que le volume est insuffisant, ni sans règle", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    for (let i = 0; i < 3; i++) await corriger(journal, LONG_FAUTE, jour(0) + i * 1000);
+    expect(await journal.trend([ON])).toBeNull();
+    expect(await journal.trend([])).toBeNull();
+  });
+
+  it("donne la tendance quand la faute revient moins souvent depuis la première astuce", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    for (let i = 0; i < 3; i++) await corriger(journal, LONG_FAUTE, jour(0) + i * 1000);
+    for (let n = 1; n <= 6; n++) await corriger(journal, LONG_SANS, jour(n));
+    await corriger(journal, LONG_FAUTE, jour(7));
+    const tendance = await journal.trend([ON]);
+    expect(tendance).toMatchObject({ ruleKey: ON, titre: "on / ont", motsParTaux: 1000 });
+    expect(tendance?.depuis).toBeLessThan(tendance?.avant ?? 0);
+    // Une autre règle du texte, sans mesure, ne donne rien.
+    expect(await journal.trend(["PAIRE:a/à"])).toBeNull();
+  });
+
+  it("ne donne rien quand la faute ne revient pas moins souvent", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    for (let i = 0; i < 3; i++) await corriger(journal, LONG_FAUTE, jour(0) + i * 1000);
+    for (let n = 1; n <= 7; n++) await corriger(journal, LONG_FAUTE, jour(n));
+    expect(await journal.trend([ON])).toBeNull();
+  });
+});
+
+describe("Journal — question de révision (issue #62)", () => {
+  const signaler = async (journal: Journal) => {
+    for (let i = 0; i < SEUILS.signalementOccurrences; i++) {
+      await corriger(journal, FAUTE_ON, jour(0) + i * 1000);
+    }
+  };
+  // Une heure de marge : la troisième faute a reçu son astuce quelques secondes après jour(0).
+  const du = jour(SEUILS.revisionIntervalleJours) + 3_600_000;
+
+  it("ne pose rien sans règle suivie, ni avant la fin de l'intervalle", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    expect(await journal.revision(du)).toBeNull();
+    await signaler(journal);
+    expect(await journal.revision(jour(1))).toBeNull();
+  });
+
+  it("pose une question sur une règle due et la journalise comme sollicitation du jour", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    await signaler(journal);
+    const question = await journal.revision(du, () => 0);
+    expect(question).toMatchObject({
+      reviewId: expect.any(Number),
+      ruleKey: ON,
+      titre: "on / ont",
+      formes: [
+        { texte: "ont", correcte: true },
+        { texte: "on", correcte: false },
+      ],
+    });
+    expect((await journal.ruleEvents({ limit: 1 }))[0]).toMatchObject({
+      id: question?.reviewId,
+      ruleKey: ON,
+      type: "revision",
+      at: du,
+    });
+    expect(await regle(journal)).toMatchObject({ lastSolicitedAt: du, state: "signalee" });
+    // Une seule sollicitation par règle et par jour.
+    expect(await journal.revision(du + 1000)).toBeNull();
+  });
+
+  it("enregistre la réponse une seule fois", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    await signaler(journal);
+    expect(await journal.answerRevision(1, true, du)).toBe("unknown");
+    const question = await journal.revision(du);
+    const id = question?.reviewId ?? 0;
+    expect(await journal.answerRevision(id, true, du + 500)).toBe("recorded");
+    expect(await journal.answerRevision(id, false, du + 600)).toBe("conflict");
+    expect((await journal.ruleEvents({ limit: 1 }))[0]).toMatchObject({
+      ruleKey: ON,
+      type: "revision_juste",
+      at: du + 500,
+    });
+  });
+
+  it("espace la révision suivante après une bonne réponse, pas après une mauvaise", async () => {
+    const base = SEUILS.revisionIntervalleJours;
+    const juste = await ouvrirJournal(":memory:");
+    await signaler(juste);
+    const q1 = await juste.revision(du);
+    await juste.answerRevision(q1?.reviewId ?? 0, true, du + 500);
+    expect(await juste.revision(du + base * DAY)).toBeNull();
+    expect(await juste.revision(du + base * SEUILS.revisionFacteur * DAY)).not.toBeNull();
+
+    const faux = await ouvrirJournal(":memory:");
+    await signaler(faux);
+    const q2 = await faux.revision(du);
+    await faux.answerRevision(q2?.reviewId ?? 0, false, du + 500);
+    expect(await faux.revision(du + base * DAY)).not.toBeNull();
+  });
+
+  it("le texte en cours ne reçoit ni astuce ni choix quand une question a été posée", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    await signaler(journal);
+    const [original, corrige] = FAUTE_ON;
+    const suivi = await journal.record(analyze(original, corrige, []), jour(3), {
+      original,
+      corrected: corrige,
+      sansIntervention: true,
+    });
+    expect(suivi.intervention).toBeNull();
+    // La faute est comptée quand même.
+    expect(await regle(journal)).toMatchObject({
+      occurrences: SEUILS.signalementOccurrences + 1,
     });
   });
 });

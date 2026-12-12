@@ -1,6 +1,8 @@
 import type { Analysis } from "../src/analysis/analyze.ts";
 import type { BadgeAnnonce } from "../src/analysis/badges/vue.ts";
+import type { TendanceRegle } from "../src/analysis/progression/tendance.ts";
 import type { EtatCycle } from "../src/analysis/regles/cycle.ts";
+import type { QuestionRevision } from "../src/analysis/regles/revision.ts";
 import type { LTMatch } from "../src/types.ts";
 import type { ServerSettings, SettingsUpdate } from "./reglages.ts";
 
@@ -27,9 +29,19 @@ export type AnswerResult = "recorded" | "unknown" | "conflict";
  */
 export interface JournalDeps {
   /** Enregistre une analyse ; renvoie ce qu'il faut afficher près du bouton Copier. */
-  record(analysis: Analysis, now: number, options: { original?: string }): MaybePromise<object>;
+  record(
+    analysis: Analysis,
+    now: number,
+    options: { original?: string; corrected?: string; sansIntervention?: boolean },
+  ): MaybePromise<object>;
   /** Bilan d'une période (note moyenne affichée près du bouton Copier). */
   period(days: number): MaybePromise<unknown>;
+  /**
+   * Tendance favorable de l'une des règles `ruleKeys` (les règles fautives du
+   * texte), affichée avant la note ; null si aucune ne progresse de façon
+   * mesurable (issue #63).
+   */
+  trend(ruleKeys: string[]): MaybePromise<TendanceRegle | null>;
   /** Bilan du journal (`GET /api/journal`). */
   summary(days: number): MaybePromise<unknown>;
   /** Écran « Progression » (`GET /api/progress`). */
@@ -46,6 +58,9 @@ export interface JournalDeps {
   rules(): MaybePromise<readonly { state: EtatCycle }[]>;
   ruleEvents(options: { limit?: number; ruleKey?: string }): MaybePromise<unknown[]>;
   answerChoice(choiceId: number, correct: boolean): MaybePromise<AnswerResult>;
+  /** Question de révision à poser pendant l'attente de la correction ; null si aucune (issue #62). */
+  revision(): MaybePromise<QuestionRevision | null>;
+  answerRevision(reviewId: number, correct: boolean): MaybePromise<AnswerResult>;
   purge(): MaybePromise<void>;
   badges: {
     /** Attribue les badges nouvellement obtenus. */
@@ -70,13 +85,6 @@ export interface ReglagesDeps {
    * ensuite utiliser les nouveaux réglages (adresse, clé).
    */
   mettreAJour(update: SettingsUpdate): MaybePromise<ServerSettings>;
-}
-
-/** Mots ajoutés au dictionnaire par l'utilisateur. */
-export interface MotsValidesDeps {
-  lire(): MaybePromise<string[]>;
-  /** Ajoute un mot déjà validé, s'il est absent ; renvoie la liste à jour. Lève une erreur si l'enregistrement échoue. */
-  ajouter(word: string): MaybePromise<string[]>;
 }
 
 /**
@@ -177,7 +185,6 @@ export interface DependancesApi {
   journal: JournalDeps;
   correcteur: CorrecteurDeps;
   reglages: ReglagesDeps;
-  motsValides: MotsValidesDeps;
   modele: ModeleDeps;
   options: OptionsGestionnaire;
 }

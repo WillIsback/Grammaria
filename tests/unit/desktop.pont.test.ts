@@ -2,7 +2,7 @@
 /**
  * Le pont de l'application de bureau, de bout en bout dans Node : `fetch` intercepté → gestionnaire
  * d'API partagé avec le serveur → dépendances du bureau → commandes Rust simulées
- * (helpers/tauriSimule.ts : SQLite réel en mémoire, réglages, mots valides, relais du modèle par
+ * (helpers/tauriSimule.ts : SQLite réel en mémoire, réglages, relais du modèle par
  * Channel). Chaque route doit répondre comme le serveur (mêmes cas que api.handler.test.ts), et
  * `src/utils/llm.ts`, inchangé, doit lire le flux de conversation, interruption comprise.
  */
@@ -119,7 +119,7 @@ describe("pont — ce qui est intercepté", () => {
   });
 });
 
-describe("pont — réglages et mots valides", () => {
+describe("pont — réglages", () => {
   it("GET/PUT /api/settings : validation du gestionnaire, puis settings_set ; la clé ne sort jamais", async () => {
     const { json, envoyer, tauri } = await bureau();
     const invalide = await json("/api/settings", { llmTarget: "ftp://x" }, "PUT");
@@ -151,25 +151,6 @@ describe("pont — réglages et mots valides", () => {
     const refus = await json("/api/settings", { llmTarget: "http://refuse.test" }, "PUT");
     expect(refus.status).toBe(400);
     expect(await refus.json()).toEqual({ error: "Adresse refusée par l'application." });
-  });
-
-  it("/api/valid-words : validation, ajout unique, « Invalid word » → 400, panne → 500", async () => {
-    const { json, envoyer, tauri } = await bureau();
-    expect((await json("/api/valid-words", { word: "1234" })).status).toBe(400);
-    await json("/api/valid-words", { word: " Grammaria " });
-    expect(await (await json("/api/valid-words", { word: "Grammaria" })).json()).toEqual({
-      words: ["Grammaria"],
-    });
-    expect(await (await envoyer("/api/valid-words")).json()).toEqual({ words: ["Grammaria"] });
-
-    tauri.pannes.mots = "Invalid word";
-    const invalide = await json("/api/valid-words", { word: "mot" });
-    expect(invalide.status).toBe(400);
-    expect(await invalide.json()).toEqual({ error: "Invalid word" });
-    tauri.pannes.mots = "Failed to save word";
-    const echec = await json("/api/valid-words", { word: "mot" });
-    expect(echec.status).toBe(500);
-    expect(await echec.json()).toEqual({ error: "Failed to save word" });
   });
 });
 

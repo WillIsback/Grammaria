@@ -15,7 +15,7 @@ L'application de bureau est une application [Tauri 2](https://tauri.app) (`src-t
 | Module | Rôle |
 |---|---|
 | `db.rs` | Accès SQLite au journal des fautes (`grammaria.db`) : lectures, lots d'écritures tout ou rien, compactage après la migration qui efface les textes |
-| `store.rs` | Réglages du modèle (`settings.json`), clé API, mots valides (`valid-words.json`) |
+| `store.rs` | Réglages du modèle (`settings.json`), clé API |
 | `trousseau.rs` | Accès au trousseau du système, où est rangée la clé API (voir [La clé API](#la-clé-api)) |
 | `llm.rs` | Relais du modèle en streaming : Rust ajoute l'adresse et la clé API, que la page ne connaît jamais |
 | `correcteur.rs` | Correcteur grammatical (moteur grammaria-rc lié à l'application) |
@@ -23,7 +23,7 @@ L'application de bureau est une application [Tauri 2](https://tauri.app) (`src-t
 | `logs.rs` | Journal technique `grammaria.log` |
 | `export.rs` | Export anonyme de la bêta : écrit le fichier dans le dossier Téléchargements. Le dossier et le nom du fichier sont fixés par Rust, jamais par la page ; le contenu est revérifié (taille, JSON, format `grammaria-beta`) avant d'être écrit. La page n'a aucun autre accès aux fichiers |
 
-Le journal, les réglages, la clé API et les mots valides de la version 0.2.x sont repris tels quels (mêmes fichiers, même dossier). Les préférences d'affichage (mode de correction et types de corrections de la barre latérale) étaient gardées par la page elle-même ; l'origine de la page ayant changé, elles ne sont pas reprises. Un `settings.json` de la version 0.2 (sans `settingsVersion`) est relu sans son réglage « Couper le raisonnement du modèle », qui revient à sa valeur par défaut (coupé) ; le fichier n'est réécrit qu'au prochain enregistrement des réglages.
+Le journal, les réglages et la clé API de la version 0.2.x sont repris tels quels (mêmes fichiers, même dossier). Les préférences d'affichage (mode de correction et types de corrections de la barre latérale) étaient gardées par la page elle-même ; l'origine de la page ayant changé, elles ne sont pas reprises. Un `settings.json` de la version 0.2 (sans `settingsVersion`) est relu sans son réglage « Couper le raisonnement du modèle », qui revient à sa valeur par défaut (coupé) ; le fichier n'est réécrit qu'au prochain enregistrement des réglages.
 
 ## Sécurité de la page
 
@@ -62,7 +62,7 @@ L'application écrit `grammaria.log` dans son dossier de journaux :
 | Windows | `%LOCALAPPDATA%\fr.willisback.grammaria\logs\` |
 | Linux | `~/.local/share/fr.willisback.grammaria/logs/` |
 
-Il contient le démarrage (version, système) et la fermeture, les erreurs des commandes (journal, réglages, relais du modèle : statut et message), un fichier de réglages illisible au démarrage (`settings.json` ou `valid-words.json` : son nom seulement, les valeurs par défaut s'appliquent), les étapes de la mise à jour, le chargement du correcteur, les erreurs de la page (erreurs JavaScript non interceptées, promesses rejetées) et une ligne par correction terminée : durée totale, délai avant le premier mot, nombre de fragments de raisonnement, raisonnement coupé ou non.
+Il contient le démarrage (version, système) et la fermeture, les erreurs des commandes (journal, réglages, relais du modèle : statut et message), un fichier de réglages illisible au démarrage (`settings.json` : son nom seulement, les valeurs par défaut s'appliquent), les étapes de la mise à jour, le chargement du correcteur, les erreurs de la page (erreurs JavaScript non interceptées, promesses rejetées) et une ligne par correction terminée : durée totale, délai avant le premier mot, nombre de fragments de raisonnement, raisonnement coupé ou non.
 
 Il ne contient jamais la clé API, les en-têtes d'authentification, le texte de l'utilisateur ni le contenu des corrections : chaque ligne est en plus filtrée pour masquer tout ce qui ressemble à un secret. Au-delà de 1 Mio, le fichier devient `grammaria.log.1` et un nouveau commence. La page n'écrit que par une seule commande, `log_page`, dont le débit et la taille des messages sont limités. Les erreurs des commandes le sont aussi : une erreur identique à la précédente n'est pas réécrite mais comptée (« répété N fois »).
 

@@ -15,9 +15,11 @@ export const SEUILS = {
 
   /**
    * Signalée → travaillée : la faute revient alors que ce nombre d'astuces a
-   * déjà été affiché pour la règle (« la faute persiste après plusieurs astuces »).
+   * déjà été affiché pour la règle. Une seule : ces fautes viennent plus souvent
+   * d'un défaut d'attention que d'une règle inconnue, et relire plusieurs fois
+   * la même ligne apporte peu (issue #61). La question active arrive donc tôt.
    */
-  astucesAvantTravail: 3,
+  astucesAvantTravail: 1,
 
   /** → Acquise : jours écoulés depuis la dernière faute sur la règle… */
   acquisitionJoursSansFaute: 14,
@@ -29,6 +31,13 @@ export const SEUILS = {
    * restée fermée.
    */
   acquisitionJoursActifsMin: 3,
+  /**
+   * Pour les règles dont on sait reconnaître l'emploi correct (les paires :
+   * a / à, on / ont…), l'acquisition ne compte plus les textes corrigés mais
+   * ceux où la règle a été employée sans faute : au moins ce nombre, sur
+   * `acquisitionJoursActifsMin` jours distincts (issue #60).
+   */
+  acquisitionEmploisMin: 5,
 
   /** Budget de friction : règles « travaillées » en même temps, au plus. */
   travailleesMax: 3,
@@ -37,6 +46,17 @@ export const SEUILS = {
    * jour calendaire. Au-delà, le bouton Copier reste normal.
    */
   sollicitationsParRegleEtParJour: 1,
+
+  /**
+   * Question de révision posée pendant l'attente de la correction (issue #62).
+   * Une règle suivie est due quand elle n'a eu ni faute ni sollicitation depuis
+   * ce nombre de jours…
+   */
+  revisionIntervalleJours: 2,
+  /** … multiplié par ce facteur à chaque bonne réponse (rappel espacé)… */
+  revisionFacteur: 2,
+  /** … sans dépasser ce nombre de jours. */
+  revisionIntervalleMaxJours: 16,
 
   /**
    * Longueur maximale d'une forme proposée sur le bouton Copier. Au-delà, le

@@ -5,11 +5,14 @@ import type {
   InterventionChoix,
   Reussite,
 } from "../analysis/regles/intervention";
+import type { TendanceRegle } from "../analysis/progression/tendance";
+import type { QuestionRevision } from "../analysis/regles/revision";
 import type { CorrectionEntry, WeekSummary } from "../types";
 import { nombre } from "../utils/format";
-import { visibleText } from "../utils/visibleText";
+import { CorrectionsList } from "./CorrectionsList";
 import { Icon, Spinner } from "./Icon";
 import { InterventionMessage } from "./InterventionMessage";
+import { RevisionQuestion } from "./RevisionQuestion";
 
 interface Props {
   outputText: string;
@@ -21,10 +24,20 @@ interface Props {
   onCopy: (text: string) => void;
   onReset: () => void;
   isLoading: boolean;
+  /**
+   * Vrai tant que le modèle écrit le texte corrigé (`isLoading` retombe dès le
+   * premier mot). Sans cette information, `isLoading` en tient lieu.
+   */
+  isWriting?: boolean;
   isLoadingCorrections?: boolean;
   /** Note sur 20 du texte courant (null tant que l'analyse n'est pas faite). */
   score?: number | null;
   week?: WeekSummary | null;
+  /**
+   * Progression de l'une des règles du texte, affichée avant la note : le
+   * serveur ne l'envoie que si elle est favorable (issue #63).
+   */
+  tendance?: TendanceRegle | null;
   analysisNotice?: string | null;
   /** Boutons Copier / Réinitialiser dans l'en-tête (écrans larges) plutôt qu'en bas. */
   actionsInHeader?: boolean;
@@ -34,6 +47,12 @@ interface Props {
   reussites?: Reussite[];
   /** Forme cliquée lors du choix à deux formes (le texte est déjà copié). */
   onChoiceAnswer?: (choiceId: number, correct: boolean) => void;
+  /**
+   * Question de révision posée pendant que le modèle écrit (issue #62). Sans
+   * réponse, elle disparaît dès que le texte corrigé est prêt.
+   */
+  revision?: QuestionRevision | null;
+  onRevisionAnswer?: (correct: boolean) => void;
 }
 
 const COPY_ICON = (
@@ -76,15 +95,25 @@ export function Output({
   onCopy,
   onReset,
   isLoading,
+  isWriting,
   isLoadingCorrections,
   score,
   week,
+  tendance = null,
   analysisNotice,
   actionsInHeader = false,
   intervention = null,
   reussites = [],
   onChoiceAnswer,
+  revision = null,
+  onRevisionAnswer,
 }: Props) {
+  // Question de révision : visible pendant l'attente ; après une réponse, son
+  // retour reste affiché. L'état de réponse est lié à la question posée.
+  const [revisionRepondue, setRevisionRepondue] = useState<number | null>(null);
+  const revisionVisible =
+    revision !== null && ((isWriting ?? isLoading) || revisionRepondue === revision.reviewId);
+
   const [correctionsOpen, setCorrectionsOpen] = useState(true);
 
   // Choix à deux formes : la réponse est liée à l'intervention du texte
@@ -125,6 +154,15 @@ export function Output({
           texte: choixRecu.explication,
         }
       : intervention;
+
+  // Mot masqué pendant le choix (issue #59) : sans cela, la bonne forme se
+  // lirait dans le texte corrigé affiché. La position n'est utilisée que si
+  // elle désigne bien la bonne forme dans le texte affiché.
+  const bonneForme = choix?.formes.find((f) => f.correcte)?.texte;
+  const masque =
+    choix?.masque && outputText.slice(choix.masque.start, choix.masque.end) === bonneForme
+      ? choix.masque
+      : null;
 
   const copy = () => {
     setCopie(true);
@@ -259,6 +297,17 @@ export function Output({
             )}
           </div>
 
+          {revision && revisionVisible && (
+            <RevisionQuestion
+              key={revision.reviewId}
+              question={revision}
+              onAnswer={(correct) => {
+                setRevisionRepondue(revision.reviewId);
+                onRevisionAnswer?.(correct);
+              }}
+            />
+          )}
+
           {actionsInHeader && outputText && message}
 
           <div
@@ -266,8 +315,32 @@ export function Output({
               border border-gray-200/60 dark:border-gray-700/60 shadow-subtle"
           >
             {outputText ? (
-              <p className="text-[15px] leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap">
-                {outputText}
+              <p
+                className="text-[15px] leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap"
+                data-testid="texte-corrige"
+              >
+                {masque ? (
+                  <>
+                    {outputText.slice(0, masque.start)}
+                    {choixEnAttente ? (
+                      <span
+                        role="img"
+                        aria-label="mot masqué"
+                        className="inline-block w-10 border-b-2 border-brand-500 align-baseline"
+                      />
+                    ) : (
+                      <mark
+                        className="rounded px-0.5 bg-brand-100 text-brand-800
+                          dark:bg-brand-500/25 dark:text-brand-100"
+                      >
+                        {outputText.slice(masque.start, masque.end)}
+                      </mark>
+                    )}
+                    {outputText.slice(masque.end)}
+                  </>
+                ) : (
+                  outputText
+                )}
               </p>
             ) : (
               <div className="h-full flex flex-col items-center justify-center text-center py-12">
@@ -334,77 +407,30 @@ export function Output({
                 </div>
               )}
 
-              {corrections.length > 0 && (
-                <div className="mt-5">
-                  <button
-                    type="button"
-                    onClick={() => setCorrectionsOpen((o) => !o)}
-                    className="flex items-center gap-2 w-full text-left group"
-                  >
-                    <span className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider">
-                      Corrections ({corrections.length})
-                    </span>
-                    <Icon
-                      className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${correctionsOpen ? "rotate-180" : ""}`}
-                    >
-                      <path d="M19 9l-7 7-7-7" />
-                    </Icon>
-                  </button>
-                  {correctionsOpen && (
-                    <div
-                      className="mt-2 bg-white dark:bg-gray-800/50 rounded-2xl border
-                        border-gray-200/60 dark:border-gray-700/60 shadow-subtle divide-y
-                        divide-gray-100 dark:divide-gray-700/60 overflow-hidden"
-                    >
-                      {corrections.map((c, i) => (
-                        <div
-                          // corrections list is static per render
-                          key={i}
-                          className="px-4 py-3 sm:py-2.5 min-w-0"
-                        >
-                          <div
-                            className="flex flex-col gap-1 text-[13px] min-w-0
-                              sm:grid sm:grid-cols-[1fr_auto_1fr_1fr] sm:items-center sm:gap-2"
-                          >
-                            <span
-                              className="text-red-500 dark:text-red-400 line-through font-mono truncate"
-                              title={c.avant}
-                            >
-                              {visibleText(c.avant)}
-                            </span>
-                            <span className="hidden sm:inline text-gray-400 shrink-0">→</span>
-                            <span
-                              className="text-emerald-700 dark:text-emerald-400 font-mono truncate"
-                              title={c.apres}
-                            >
-                              {visibleText(c.apres)}
-                            </span>
-                            <span
-                              className="text-[11px] text-gray-400 dark:text-gray-500 italic truncate sm:text-right"
-                              title={c.regle}
-                            >
-                              {c.regle}
-                            </span>
-                          </div>
-                          {c.astuce && (
-                            <p className="mt-1.5 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-                              {c.astuce}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              <CorrectionsList
+                corrections={corrections}
+                open={correctionsOpen}
+                onToggle={() => setCorrectionsOpen((o) => !o)}
+              />
 
               {analysisNotice && (
                 <p className="mt-4 text-xs text-amber-700 dark:text-amber-400">{analysisNotice}</p>
               )}
 
+              {tendance && (
+                <p
+                  className="mt-5 text-[13px] text-emerald-800 dark:text-emerald-300 tabular-nums"
+                  data-testid="tendance-line"
+                >
+                  <span className="font-semibold">Vous progressez sur « {tendance.titre} » :</span>{" "}
+                  {nombre(tendance.avant)} puis {nombre(tendance.depuis)} fautes pour{" "}
+                  {tendance.motsParTaux.toLocaleString("fr-FR")} mots depuis la première astuce.
+                </p>
+              )}
+
               {typeof score === "number" && (
                 <p
-                  className="mt-5 text-xs text-gray-500 dark:text-gray-400 tabular-nums"
+                  className={`${tendance ? "mt-1.5" : "mt-5"} text-xs text-gray-500 dark:text-gray-400 tabular-nums`}
                   data-testid="score-line"
                 >
                   Note de ce texte :{" "}

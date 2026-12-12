@@ -80,9 +80,6 @@ export const NOTE_MOYENNE = {
   textesMin: 10,
 } as const;
 
-/** Préfixe des clés des fiches d'homophones dans `fiches.ts`. */
-export const PREFIXE_HOMOPHONES = "PAIRE:";
-
 const TEXTE: UniteBadge = { singulier: "texte", pluriel: "textes" };
 const REGLE: UniteBadge = { singulier: "règle", pluriel: "règles" };
 

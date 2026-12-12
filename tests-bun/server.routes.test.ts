@@ -124,7 +124,6 @@ describe("En-têtes CORS", () => {
   });
 
   it.each([
-    ["/api/valid-words", "GET, POST, OPTIONS"],
     ["/api/analyze", "GET, POST, DELETE, OPTIONS"],
     ["/api/journal", "GET, POST, DELETE, OPTIONS"],
     ["/api/progress", "GET, POST, DELETE, OPTIONS"],
@@ -158,7 +157,6 @@ describe("En-têtes CORS", () => {
 describe("Contrôles du mode bureau", () => {
   it.each([
     "/api/settings",
-    "/api/valid-words",
     "/api/analyze",
     "/api/journal",
     "/api/rules",
@@ -175,7 +173,6 @@ describe("Contrôles du mode bureau", () => {
   it("refuse une modification venue d'une autre origine, accepte la même origine", async () => {
     for (const [path, method] of [
       ["/api/settings", "PUT"],
-      ["/api/valid-words", "POST"],
       ["/api/analyze", "POST"],
       ["/api/journal", "DELETE"],
       ["/api/rules/answer", "POST"],
@@ -291,35 +288,13 @@ describe("/api/settings", () => {
   });
 });
 
-describe("/api/valid-words", () => {
-  it("GET renvoie une liste vide sans fichier", async () => {
-    await attendJson(await appel("/api/valid-words"), 200, { words: [] });
-  });
-
-  it("POST ajoute un mot une seule fois", async () => {
-    await attendJson(await appel("/api/valid-words", json("POST", { word: " Grammaria " })), 200, {
-      words: ["Grammaria"],
-    });
-    await attendJson(await appel("/api/valid-words", json("POST", { word: "Grammaria" })), 200, {
-      words: ["Grammaria"],
-    });
-    await attendJson(await appel("/api/valid-words"), 200, { words: ["Grammaria"] });
-  });
-
-  it("POST refuse un mot invalide ou un corps invalide (400)", async () => {
-    for (const word of ["", "1234", "a".repeat(101), 42]) {
-      await attendJson(await appel("/api/valid-words", json("POST", { word })), 400, {
-        error: "Invalid word",
-      });
+describe("/api/valid-words (route retirée en 0.6.0)", () => {
+  it("n'est plus une route de l'API : toute méthode retombe sur les fichiers statiques", async () => {
+    for (const init of [undefined, json("POST", { word: "Grammaria" }), { method: "OPTIONS" }]) {
+      const response = await appel("/api/valid-words", init);
+      expect(response.headers.get("Content-Type")).not.toContain("application/json");
+      expect(await response.text()).toContain("<title>G</title>");
     }
-    await attendJson(await appel("/api/valid-words", json("POST", "{")), 400, JSON_INVALIDE);
-    await attendJson(await appel("/api/valid-words", json("POST", "null")), 400, JSON_INVALIDE);
-  });
-
-  it("une autre méthode n'a pas de 405 : elle retombe sur les fichiers statiques", async () => {
-    const response = await appel("/api/valid-words", { method: "DELETE" });
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain("<title>G</title>");
   });
 });
 

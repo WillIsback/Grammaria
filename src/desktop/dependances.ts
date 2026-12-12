@@ -1,6 +1,6 @@
 /**
- * Dépendances du gestionnaire d'API (`api/deps.ts`) dans l'application de bureau : réglages,
- * mots valides et modèle passent par les commandes Rust (src-tauri/src/{store,llm}.rs), le
+ * Dépendances du gestionnaire d'API (`api/deps.ts`) dans l'application de bureau : réglages
+ * et modèle passent par les commandes Rust (src-tauri/src/{store,llm}.rs), le
  * journal par son pilote Tauri (journal.driver.tauri.ts), le correcteur par le moteur Rust de
  * l'application (correcteur.ts, commandes de src-tauri/src/correcteur.rs). Le gestionnaire, lui, est le même que celui du serveur Bun.
  */
@@ -11,7 +11,6 @@ import type {
   FragmentModele,
   JournalDeps,
   ModeleDeps,
-  MotsValidesDeps,
   OptionsGestionnaire,
   ReglagesDeps,
 } from "../../api/deps.ts";
@@ -38,15 +37,6 @@ export function creerReglages(invoke: Invoke): ReglagesDeps {
     vuePublique: () => appeler<ServerSettings>("settings_get"),
     // Erreur de validation de Rust : message en français, renvoyé en 400 par le gestionnaire.
     mettreAJour: (update) => appeler<ServerSettings>("settings_set", { update }),
-  };
-}
-
-export function creerMotsValides(invoke: Invoke): MotsValidesDeps {
-  const appeler = invokeSur(invoke);
-  return {
-    lire: () => appeler<string[]>("valid_words_get"),
-    // « Invalid word » (400) ou « Failed to save word » (500) : voir le gestionnaire.
-    ajouter: (word) => appeler<string[]>("valid_words_add", { word }),
   };
 }
 
@@ -82,8 +72,6 @@ function erreurModele(data: { status?: number; message: string; cancelled: boole
 const attendre = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface OptionsModele {
-  /** Premier identifiant de requête (défaut : tiré au hasard, pour survivre à un rechargement). */
-  premierId?: number;
   /** Pause entre deux tentatives d'annulation (défaut : 20 ms). */
   pauseAnnulationMs?: number;
 }
@@ -96,7 +84,7 @@ export function creerModele(api: ApiTauri, options: OptionsModele = {}): ModeleD
   const appeler = invokeSur(api.invoke);
   // Identifiants uniques pour la vie du processus Rust, même si la page est rechargée pendant
   // qu'une requête précédente se termine.
-  let prochainId = options.premierId ?? Math.floor(Math.random() * 2 ** 40) + 1;
+  let prochainId = Math.floor(Math.random() * 2 ** 40) + 1;
   const pause = options.pauseAnnulationMs ?? 20;
 
   /**
@@ -189,7 +177,6 @@ export function dependancesBureau({
     journal,
     correcteur,
     reglages: creerReglages(api.invoke),
-    motsValides: creerMotsValides(api.invoke),
     modele: creerModele(api, modele),
     // Réglages modifiables ; pas d'autre origine que la page ; `top_k` non envoyé ; l'abandon
     // d'une requête par l'interface annule la requête au modèle.

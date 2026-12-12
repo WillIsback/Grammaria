@@ -1,8 +1,8 @@
-//! Réglages du modèle (`settings.json`) et mots valides (`valid-words.json`).
+//! Réglages du modèle (`settings.json`).
 //!
-//! Même format et mêmes validations que le serveur Bun (`settings.ts`, route
-//! `/api/valid-words` de `server.ts`) : les fichiers existants sont repris
-//! tels quels, et les messages d'erreur sont les mêmes.
+//! Même format et mêmes validations que le serveur Bun (`settings.ts`) : un
+//! fichier existant est repris tel quel, et les messages d'erreur sont les
+//! mêmes.
 //!
 //! La clé API ne sort jamais de Rust : la page ne voit que `hasApiKey` et
 //! `apiKeyStorage`. Elle n'est lue que par le relais du modèle (`llm.rs`), qui
@@ -31,15 +31,13 @@ use std::sync::{Arc, Mutex};
 
 use crate::logs;
 use crate::trousseau::Coffre;
-use regex::Regex;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tauri::State;
 use url::Url;
 
-/// Noms des fichiers dans le dossier de données de l'application.
+/// Nom du fichier dans le dossier de données de l'application.
 pub const SETTINGS_FILE: &str = "settings.json";
-pub const VALID_WORDS_FILE: &str = "valid-words.json";
 
 /// Version du fichier de réglages. Avant la 2, l'application de bureau
 /// recopiait `llmDisableThinking` sans que l'utilisateur l'ait choisi : ce
@@ -48,9 +46,6 @@ const SETTINGS_VERSION: u32 = 2;
 
 /// Longueur maximale d'un champ texte, en unités UTF-16 (`String.length`).
 const MAX_FIELD_LENGTH: usize = 2_000;
-
-/// Longueur maximale d'un mot valide, en unités UTF-16.
-const MAX_WORD_LENGTH: usize = 100;
 
 /// Réglages du modèle, clé comprise. Jamais sérialisé vers la page.
 #[derive(Clone, PartialEq, Eq)]
@@ -158,14 +153,13 @@ struct SettingsUpdate {
     cle_dans_le_trousseau: Option<bool>,
 }
 
-/// Accès aux deux fichiers et au trousseau. Le verrou sérialise les
+/// Accès au fichier de réglages et au trousseau. Le verrou sérialise les
 /// lectures-écritures et garde la clé déjà lue dans le trousseau.
 #[derive(Clone)]
 pub struct Store(Arc<StoreInner>);
 
 struct StoreInner {
     settings_path: PathBuf,
-    words_path: PathBuf,
     coffre: Box<dyn Coffre>,
     /// Clé du trousseau lue ou écrite pendant cette exécution.
     cle_en_memoire: Mutex<Option<String>>,
@@ -187,12 +181,11 @@ impl std::fmt::Debug for Upstream {
 }
 
 impl Store {
-    /// Fichiers `settings.json` et `valid-words.json` de `data_dir` ; clé dans
+    /// Fichier `settings.json` de `data_dir` ; clé dans
     /// `coffre` (le trousseau du système, ou un coffre en mémoire en test).
     pub fn new(data_dir: &Path, coffre: Box<dyn Coffre>) -> Self {
         Store(Arc::new(StoreInner {
             settings_path: data_dir.join(SETTINGS_FILE),
-            words_path: data_dir.join(VALID_WORDS_FILE),
             coffre,
             cle_en_memoire: Mutex::new(None),
         }))
@@ -368,34 +361,7 @@ impl Store {
             if inner.settings_path.exists() && parse_settings_file(&inner.settings_path).is_none() {
                 fichiers.push(SETTINGS_FILE);
             }
-            if inner.words_path.exists() && parse_words_file(&inner.words_path).is_none() {
-                fichiers.push(VALID_WORDS_FILE);
-            }
             fichiers
-        })
-    }
-
-    /// Mots valides enregistrés (`GET /api/valid-words`).
-    pub fn valid_words(&self) -> Vec<String> {
-        self.locked(|inner, _| read_words(&inner.words_path))
-    }
-
-    /// Ajoute un mot valide (`POST /api/valid-words`) et renvoie la liste.
-    pub fn add_valid_word(&self, word: Option<&Value>) -> Result<Vec<String>, String> {
-        let word = match word {
-            Some(Value::String(word)) => js_trim(word),
-            _ => "",
-        };
-        if word.is_empty() || utf16_len(word) > MAX_WORD_LENGTH || !word_pattern().is_match(word) {
-            return Err("Invalid word".into());
-        }
-        self.locked(|inner, _| {
-            let mut words = read_words(&inner.words_path);
-            if !words.iter().any(|known| known == word) {
-                words.push(word.to_string());
-                write_words(&inner.words_path, &words).map_err(|_| "Failed to save word")?;
-            }
-            Ok(words)
         })
     }
 }
@@ -516,18 +482,6 @@ fn js_trim(text: &str) -> &str {
 /// Longueur JavaScript (`String.length`) : unités UTF-16.
 fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
-}
-
-/// `/^[\p{L}''\-\s]+$/u` de `server.ts` : lettres, apostrophe, trait d'union
-/// et espaces (au sens de JavaScript).
-fn word_pattern() -> &'static Regex {
-    static PATTERN: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    PATTERN.get_or_init(|| {
-        Regex::new(
-            r"^[\p{L}'\-\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]+$",
-        )
-        .expect("expression valide")
-    })
 }
 
 /// Refus d'une adresse avec paramètres (`?…`, `#…`) ou identifiants
@@ -792,36 +746,6 @@ fn write_settings(path: &Path, settings: &LlmSettings) -> std::io::Result<()> {
     write_atomic(path, &content, true)
 }
 
-/// Mots de `{ "words": [...] }` ; `None` pour un fichier absent, illisible ou
-/// d'une autre forme.
-fn parse_words_file(path: &Path) -> Option<Vec<String>> {
-    let raw = fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())?;
-    match raw.get("words") {
-        Some(Value::Array(words)) => Some(
-            words
-                .iter()
-                .filter_map(|word| word.as_str().map(str::to_owned))
-                .collect(),
-        ),
-        _ => None,
-    }
-}
-
-/// `{ "words": [...] }` ; fichier absent ou invalide : liste vide.
-fn read_words(path: &Path) -> Vec<String> {
-    parse_words_file(path).unwrap_or_default()
-}
-
-fn write_words(path: &Path, words: &[String]) -> std::io::Result<()> {
-    #[derive(Serialize)]
-    struct WordsFile<'a> {
-        words: &'a [String],
-    }
-    write_atomic(path, &pretty_json(&WordsFile { words }), false)
-}
-
 /// Réglages du modèle, sans la clé (seulement `hasApiKey` et `apiKeyStorage`).
 #[tauri::command]
 pub async fn settings_get(store: State<'_, Store>) -> Result<PublicSettings, String> {
@@ -837,23 +761,6 @@ pub async fn settings_set(
     store
         .update_settings(&update)
         .inspect_err(|error| logs::echec_commande("settings_set", error))
-}
-
-/// Liste des mots valides.
-#[tauri::command]
-pub async fn valid_words_get(store: State<'_, Store>) -> Result<Vec<String>, String> {
-    Ok(store.valid_words())
-}
-
-/// Ajoute un mot valide ; « Invalid word » s'il ne passe pas la validation.
-#[tauri::command]
-pub async fn valid_words_add(
-    store: State<'_, Store>,
-    word: Option<Value>,
-) -> Result<Vec<String>, String> {
-    store
-        .add_valid_word(word.as_ref())
-        .inspect_err(|error| logs::echec_commande("valid_words_add", error))
 }
 
 #[cfg(test)]
@@ -1034,35 +941,39 @@ mod tests {
     }
 
     #[test]
-    fn les_fichiers_illisibles_sont_signales_par_leur_nom() {
+    fn un_fichier_de_reglages_illisible_est_signale_par_son_nom() {
         let banc = banc();
-        let words_path = banc.dir.path().join(VALID_WORDS_FILE);
-        // Absents : rien à signaler (premier lancement).
+        // Absent : rien à signaler (premier lancement).
         assert!(banc.store.fichiers_illisibles().is_empty());
-        // Valides : rien à signaler.
+        // Valide : rien à signaler.
         banc.write_settings(json!({"settingsVersion": 2, "llmTarget": "http://127.0.0.1:8000"}));
-        fs::write(&words_path, r#"{"words":["Grammaria"]}"#).unwrap();
         assert!(banc.store.fichiers_illisibles().is_empty());
-        // Tronqués (écriture interrompue, disque plein) ou d'une autre forme.
+        // Tronqué (écriture interrompue, disque plein).
         fs::write(
             banc.settings_path(),
             r#"{"settingsVersion":2,"llmApiKey":"sk-secret","llmTar"#,
         )
         .unwrap();
         assert_eq!(banc.store.fichiers_illisibles(), [SETTINGS_FILE]);
-        fs::write(&words_path, r#"{"words": ["Gramm"#).unwrap();
-        assert_eq!(
-            banc.store.fichiers_illisibles(),
-            [SETTINGS_FILE, VALID_WORDS_FILE]
-        );
-        fs::write(&words_path, r#"["Grammaria"]"#).unwrap();
+        // D'une autre forme.
         banc.write_settings(json!({"settingsVersion": 2, "llmTarget": "ftp://x"}));
-        assert_eq!(
-            banc.store.fichiers_illisibles(),
-            [SETTINGS_FILE, VALID_WORDS_FILE]
-        );
-        // Signaler ne modifie rien : le fichier reste tel quel.
-        assert_eq!(fs::read_to_string(&words_path).unwrap(), r#"["Grammaria"]"#);
+        assert_eq!(banc.store.fichiers_illisibles(), [SETTINGS_FILE]);
+    }
+
+    /// Les mots valides ont été retirés en 0.6.0 : un `valid-words.json` laissé
+    /// par une version précédente n'est ni lu, ni signalé, ni modifié.
+    #[test]
+    fn un_ancien_fichier_de_mots_valides_est_laisse_en_place() {
+        let banc = banc();
+        let ancien = banc.dir.path().join("valid-words.json");
+        for contenu in [r#"{"words":["Grammaria"]}"#, r#"{"words": ["Gramm"#] {
+            fs::write(&ancien, contenu).unwrap();
+            assert!(banc.store.fichiers_illisibles().is_empty());
+            banc.store
+                .update_settings(&json!({"llmTarget": "http://127.0.0.1:8000"}))
+                .unwrap();
+            assert_eq!(fs::read_to_string(&ancien).unwrap(), contenu);
+        }
     }
 
     #[test]
@@ -1363,65 +1274,6 @@ mod tests {
             endpoint(&upstream.target, &["v1", "models"]).unwrap_err(),
             TARGET_EXTRAS_ERROR
         );
-    }
-
-    #[test]
-    fn les_mots_valides_gardent_le_format_et_les_validations() {
-        let banc = banc();
-        assert!(banc.store.valid_words().is_empty());
-        let words = banc
-            .store
-            .add_valid_word(Some(&json!("  aujourd'hui ")))
-            .unwrap();
-        assert_eq!(words, ["aujourd'hui"]);
-        banc.store
-            .add_valid_word(Some(&json!("Grammaria")))
-            .unwrap();
-        // Doublon : pas ajouté deux fois.
-        let words = banc
-            .store
-            .add_valid_word(Some(&json!("Grammaria")))
-            .unwrap();
-        assert_eq!(words, ["aujourd'hui", "Grammaria"]);
-        assert_eq!(
-            fs::read_to_string(banc.dir.path().join(VALID_WORDS_FILE)).unwrap(),
-            "{\n  \"words\": [\n    \"aujourd'hui\",\n    \"Grammaria\"\n  ]\n}\n"
-        );
-        assert_eq!(banc.store.valid_words(), ["aujourd'hui", "Grammaria"]);
-        banc.store
-            .add_valid_word(Some(&json!("porte-monnaie à\u{A0}clé")))
-            .unwrap();
-
-        for invalide in [
-            json!(""),
-            json!("   "),
-            json!("mot2"),
-            json!("a.b"),
-            json!("<script>"),
-            json!("m".repeat(101)),
-            json!(3),
-            Value::Null,
-        ] {
-            assert_eq!(
-                banc.store.add_valid_word(Some(&invalide)).unwrap_err(),
-                "Invalid word",
-                "{invalide}"
-            );
-        }
-        assert_eq!(banc.store.add_valid_word(None).unwrap_err(), "Invalid word");
-        banc.store
-            .add_valid_word(Some(&json!("m".repeat(100))))
-            .unwrap();
-    }
-
-    #[test]
-    fn un_fichier_de_mots_existant_est_repris() {
-        let banc = banc();
-        let path = banc.dir.path().join(VALID_WORDS_FILE);
-        fs::write(&path, r#"{"words":["déjà","là"]}"#).unwrap();
-        assert_eq!(banc.store.valid_words(), ["déjà", "là"]);
-        fs::write(&path, "illisible").unwrap();
-        assert!(banc.store.valid_words().is_empty());
     }
 
     // ─────────────────────────── Trousseau ───────────────────────────

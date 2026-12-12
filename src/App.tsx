@@ -15,7 +15,7 @@ import { useBadgeNotices } from "./hooks/useBadgeNotices";
 import { useCorrector } from "./hooks/useCorrector";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { useServerSettings } from "./hooks/useServerSettings";
-import { answerChoice } from "./services/journal";
+import { answerChoice, answerRevision } from "./services/journal";
 import type { ServerSettings } from "./services/settings";
 import { initModel, setCurrentModel } from "./utils/models";
 
@@ -35,9 +35,11 @@ function App() {
     corrections,
     analysis,
     analysisNotice,
+    revision,
     settings,
     setSettings,
     isLoading,
+    isWriting,
     isLoadingCorrections,
     error,
     errorDetails,
@@ -258,12 +260,18 @@ function App() {
               onCopy={handleCopySuccess}
               onReset={handleReset}
               isLoading={isLoading}
+              isWriting={isWriting}
               isLoadingCorrections={isLoadingCorrections}
               score={analysis?.score}
               week={analysis?.week}
+              tendance={analysis?.tendance}
               intervention={analysis?.intervention}
               reussites={analysis?.reussites}
               onChoiceAnswer={recordChoiceAnswer}
+              revision={revision}
+              onRevisionAnswer={(correct) => {
+                if (revision) void answerRevision(revision.reviewId, correct);
+              }}
               analysisNotice={analysisNotice}
               actionsInHeader={actionsInHeader}
             />

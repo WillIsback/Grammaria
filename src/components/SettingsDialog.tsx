@@ -116,7 +116,6 @@ export function SettingsDialog({
                 )}
                 <ModelSelector
                   currentModel={currentModel}
-                  onModelSelect={setCurrentModelState}
                   reloadKey={modelsReloadKey}
                   awaitingTarget={serverSettings?.editable === true && !serverSettings.configured}
                 />

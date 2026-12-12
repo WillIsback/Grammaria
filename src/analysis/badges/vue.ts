@@ -7,27 +7,16 @@ import {
   type DefinitionBadge,
   FAMILLES_BADGES,
   type FamilleBadge,
-  type MesureBadge,
   type UniteBadge,
   UNITES,
 } from "./catalogue";
 import type { EtatBadge } from "./evaluation";
 
 /** Badge tout juste obtenu, à annoncer dans la notification. */
-export interface BadgeAnnonce {
-  id: string;
-  titre: string;
-  description: string;
-}
+export type BadgeAnnonce = Pick<DefinitionBadge, "id" | "titre" | "description">;
 
 /** Un badge du catalogue, obtenu ou non, avec sa progression. */
-export interface BadgeVue {
-  id: string;
-  famille: FamilleBadge;
-  titre: string;
-  description: string;
-  critere: string;
-  mesure: MesureBadge;
+export interface BadgeVue extends Omit<DefinitionBadge, "seuil"> {
   unite: UniteBadge;
   obtenu: boolean;
   /** Date d'obtention conservée dans le journal ; null si le badge est à venir. */

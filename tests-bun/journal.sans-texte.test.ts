@@ -106,7 +106,6 @@ describe("Journal — aucun texte de l'utilisateur enregistré (#32)", () => {
           vuePublique: () => ({}) as never,
           mettreAJour: () => ({}) as never,
         },
-        motsValides: { lire: () => [], ajouter: () => [] },
         modele: {
           listerModeles: async () => ({ data: [] }),
           ouvrirFlux: async () => {

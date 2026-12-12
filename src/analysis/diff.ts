@@ -12,7 +12,9 @@ export interface Hunk {
 
 // Un mot (avec apostrophes et traits d'union internes : « c'est », « est-ce »),
 // une suite d'espaces, ou un signe isolé.
-const TOKEN_RE = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*|\s+|[^\s\p{L}\p{N}]/gu;
+/** Motif d'un mot, apostrophes et traits d'union internes compris. */
+export const MOT = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
+const TOKEN_RE = new RegExp(`${MOT}|\\s+|[^\\s\\p{L}\\p{N}]`, "gu");
 const WORD_RE = /[\p{L}\p{N}]/u;
 
 function tokenize(text: string): string[] {

@@ -146,7 +146,6 @@ export function Sidebar({ settings, setSettings, open, onClose, onPurged, hidden
                     tabIndex={0}
                     aria-checked={isSelected}
                     onKeyDown={(e) => handleKeyDown(index, e)}
-                    onClick={() => handleModeChange(key)}
                     className={`flex items-center gap-2.5 cursor-pointer px-3 py-2 rounded-xl text-sm font-medium transition-all duration-200
                       ${
                         isSelected
@@ -199,6 +198,28 @@ export function Sidebar({ settings, setSettings, open, onClose, onPurged, hidden
               </label>
             ))}
           </div>
+        </div>
+
+        <div className="mb-6">
+          <h2 className={sectionTitle}>Apprentissage</h2>
+          <label
+            className="flex items-start gap-2.5 px-3 py-2 rounded-xl cursor-pointer
+              hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+          >
+            <input
+              type="checkbox"
+              checked={settings.revisionQuestion !== false}
+              onChange={(e) => handleSettingChange("revisionQuestion", e.target.checked)}
+              className="peer sr-only"
+            />
+            {checkbox(settings.revisionQuestion !== false)}
+            <span className="text-sm text-gray-700 dark:text-gray-300">
+              Question de révision
+              <span className="block text-xs text-gray-500 dark:text-gray-400">
+                Une question courte sur une faute récurrente, pendant que le texte se corrige.
+              </span>
+            </span>
+          </label>
         </div>
 
         <div className="mt-5 pt-5 border-t border-gray-200/70 dark:border-gray-800/70">

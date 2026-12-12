@@ -56,7 +56,7 @@ describe("seuils du cycle de vie", () => {
     expect(SEUILS).toMatchObject({
       signalementOccurrences: 3,
       signalementFenetreJours: 7,
-      astucesAvantTravail: 3,
+      astucesAvantTravail: 1,
       acquisitionJoursSansFaute: 14,
       travailleesMax: 3,
       sollicitationsParRegleEtParJour: 1,
@@ -203,6 +203,12 @@ describe("signalée → travaillée", () => {
     expect(transitions).toEqual([
       { ruleKey: REGLE, at: now, type: "travaillee", from: "signalee", to: "travaillee" },
     ]);
+  });
+
+  it("une seule astuce suffit : la faute suivante fait passer en travaillée (issue #61)", () => {
+    const apresUneAstuce = appliquer(signalee(), { type: "astuce" }, jour(0)).state;
+    const suite = appliquer(apresUneAstuce, { type: "faute", count: 1 }, jour(1));
+    expect(suite.state.state).toBe("travaillee");
   });
 
   it("les astuces seules ne font pas passer en travaillée", () => {
@@ -423,5 +429,77 @@ describe("réponses au choix à deux formes", () => {
       choicesWrong: 1,
     });
     expect(result.transitions).toEqual([]);
+  });
+});
+
+describe("acquisition sur emplois corrects (issue #60)", () => {
+  const PAIRE = "PAIRE:on/ont";
+  const signaleePaire = (): RuleState =>
+    appliquerEvenement(PAIRE, null, { type: "faute", count: 3 }, {}, J0)?.state as RuleState;
+  const apres = jour(SEUILS.acquisitionJoursSansFaute + 1);
+  const textes = textesQuotidiens(J0, SEUILS.acquisitionJoursSansFaute);
+  const usage = (state: RuleState, context: Parameters<typeof appliquerEvenement>[3]) =>
+    appliquerEvenement(state.ruleKey, state, { type: "usage" }, context, apres)?.state.state;
+
+  it("une paire jamais employée ne devient pas acquise, même après le délai", () => {
+    expect(usage(signaleePaire(), { textTimesSinceLastFault: textes, correctUseTimes: [] })).toBe(
+      "signalee",
+    );
+  });
+
+  it("devient acquise avec assez d'emplois corrects sur assez de jours", () => {
+    const emplois = textesQuotidiens(J0, SEUILS.acquisitionEmploisMin);
+    expect(
+      usage(signaleePaire(), { textTimesSinceLastFault: textes, correctUseTimes: emplois }),
+    ).toBe("acquise");
+  });
+
+  it("exige des emplois répartis sur plusieurs jours", () => {
+    const memeJour = Array.from(
+      { length: SEUILS.acquisitionEmploisMin },
+      (_, i) => jour(2) + i * 1000,
+    );
+    expect(
+      usage(signaleePaire(), { textTimesSinceLastFault: textes, correctUseTimes: memeJour }),
+    ).toBe("signalee");
+  });
+
+  it("ignore les emplois antérieurs à la dernière faute", () => {
+    const anciens = Array.from(
+      { length: SEUILS.acquisitionEmploisMin },
+      (_, i) => J0 - (i + 1) * JOUR_MS,
+    );
+    expect(
+      usage(signaleePaire(), { textTimesSinceLastFault: textes, correctUseTimes: anciens }),
+    ).toBe("signalee");
+  });
+
+  it("sans information d'emploi (rejeu d'un ancien journal), garde le critère sur les textes", () => {
+    expect(usage(signaleePaire(), { textTimesSinceLastFault: textes })).toBe("acquise");
+  });
+
+  it("une règle sans détection d'emploi garde le critère sur les textes", () => {
+    const accord = appliquerEvenement("ACCORD", null, { type: "faute", count: 3 }, {}, J0)
+      ?.state as RuleState;
+    expect(usage(accord, { textTimesSinceLastFault: textes, correctUseTimes: [] })).toBe("acquise");
+  });
+
+  it("le seuil d'emplois est au moins celui des jours actifs", () => {
+    expect(SEUILS.acquisitionEmploisMin).toBeGreaterThanOrEqual(SEUILS.acquisitionJoursActifsMin);
+  });
+});
+
+describe("question de révision (issue #62)", () => {
+  it("compte comme la sollicitation du jour, sans toucher aux astuces ni à l'état", () => {
+    const avant = signalee();
+    const { state, transitions } = appliquer(avant, { type: "revision" }, jour(5));
+    expect(transitions).toEqual([]);
+    expect(state).toMatchObject({
+      state: "signalee",
+      tipsShown: avant.tipsShown,
+      lastSolicitedAt: jour(5),
+      solicitationsThatDay: 1,
+    });
+    expect(peutSolliciter(state, jour(5) + 1000)).toBe(false);
   });
 });

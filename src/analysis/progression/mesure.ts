@@ -35,6 +35,7 @@
  * la faute n'est jamais revenue : ce groupe serait choisi sur son résultat et
  * montrerait une baisse trompeuse.
  */
+import { apres, arrondi } from "../nombres";
 import type { EtatCycle } from "../regles/cycle";
 import {
   JOUR_MS,
@@ -143,11 +144,6 @@ export interface Mesure {
   acquises: { total: number; restees: number; rechutes: number };
 }
 
-const arrondi = (n: number, chiffres = 1) => {
-  const p = 10 ** chiffres;
-  return Math.round(n * p) / p;
-};
-
 /** Taux de `fautes` pour `MESURE.motsParTaux` mots. */
 export function taux(fautes: number, mots: number): number | null {
   return mots > 0 ? arrondi((fautes / mots) * MESURE.motsParTaux) : null;
@@ -166,30 +162,6 @@ export function evolution(
   const a = avant.fautes / avant.mots;
   const d = depuis.fautes / depuis.mots;
   return Math.round(((d - a) / a) * 100);
-}
-
-/** Première position de `valeurs` (triées) strictement supérieure à `x`. */
-function apres(valeurs: readonly number[], x: number): number {
-  let bas = 0;
-  let haut = valeurs.length;
-  while (bas < haut) {
-    const milieu = (bas + haut) >>> 1;
-    if (valeurs[milieu] <= x) bas = milieu + 1;
-    else haut = milieu;
-  }
-  return bas;
-}
-
-/** Première position de `valeurs` (triées) supérieure ou égale à `x`. */
-function aPartirDe(valeurs: readonly number[], x: number): number {
-  let bas = 0;
-  let haut = valeurs.length;
-  while (bas < haut) {
-    const milieu = (bas + haut) >>> 1;
-    if (valeurs[milieu] < x) bas = milieu + 1;
-    else haut = milieu;
-  }
-  return bas;
 }
 
 /**
@@ -288,7 +260,7 @@ export function calculerMesure(entree: EntreeMesure, seuils: Seuils = SEUILS): M
     const premiere = dates.length > 0 ? Math.min(dates[0], pivot) : pivot;
     const fautesAvant = apres(dates, pivot);
     const iPivot = apres(datesTextes, pivot);
-    const avantVolume = volumeTextes(aPartirDe(datesTextes, premiere), iPivot);
+    const avantVolume = volumeTextes(apres(datesTextes, premiere, true), iPivot);
     const depuisVolume = volumeTextes(iPivot, textes.length);
     const avant: Periode = {
       ...avantVolume,

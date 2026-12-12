@@ -16,8 +16,6 @@ fn main() {
             "db_compacter",
             "settings_get",
             "settings_set",
-            "valid_words_get",
-            "valid_words_add",
             "llm_models",
             "llm_chat",
             "llm_cancel",

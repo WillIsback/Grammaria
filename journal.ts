@@ -35,7 +35,7 @@ import {
   SCHEMA_REGLES,
   SELECT_LIBELLE,
   type Suivi,
-  vueRegles,
+  vueReglesLues,
 } from "./journal.rules.ts";
 import { type Analysis, REGLES_PAR_MOT } from "./src/analysis/analyze.ts";
 import type { BadgeAnnonce } from "./src/analysis/badges/vue.ts";
@@ -58,13 +58,12 @@ import {
   type EntreeMesure,
   type Mesure,
 } from "./src/analysis/progression/mesure.ts";
+import { choisirTendance, type TendanceRegle } from "./src/analysis/progression/tendance.ts";
 import type { RuleState } from "./src/analysis/regles/cycle.ts";
+import type { QuestionRevision } from "./src/analysis/regles/revision.ts";
 import { JOUR_MS } from "./src/analysis/regles/seuils.ts";
 import { noteSur20 } from "./src/analysis/score.ts";
 import type { WeekSummary } from "./src/types.ts";
-
-export type { JournalDriver } from "./journal.driver.ts";
-export type { RuleHistoryEntry, RuleHistoryType, RuleView, Suivi } from "./journal.rules.ts";
 
 /**
  * Version du schéma, conservée dans `PRAGMA user_version` : 0 pour une base
@@ -412,6 +411,20 @@ export class Journal {
     });
   }
 
+  /** Question de révision à poser pendant l'attente de la correction (issue #62). */
+  revision(now: number = Date.now(), random?: () => number): Promise<QuestionRevision | null> {
+    return this.serie(() => this.ruleStore.revision(now, random));
+  }
+
+  /** Réponse de l'utilisateur à une question de révision précise (`reviewId`). */
+  answerRevision(
+    reviewId: number,
+    correct: boolean,
+    now: number = Date.now(),
+  ): Promise<AnswerResult> {
+    return this.serie(() => this.ruleStore.answerRevision(reviewId, correct, now));
+  }
+
   async period(days: number, now: number = Date.now()): Promise<WeekSummary> {
     const [row] = await this.driver.read<{ texts: number; words: number; faults: number }>(
       SQL_PERIODE,
@@ -445,9 +458,25 @@ export class Journal {
     return { days, period, unclassified: unclassified.n, rules };
   }
 
+  /**
+   * Tendance favorable de l'une des règles `ruleKeys`, à afficher avant la
+   * note (issue #63) ; null si aucune ne progresse de façon mesurable. Même
+   * calcul que la section « Ce que changent les astuces » de l'écran Progression.
+   */
+  async trend(ruleKeys: string[]): Promise<TendanceRegle | null> {
+    if (ruleKeys.length === 0) return null;
+    const [texts, states, dernieres, emplois, ...mesure] = await this.driver.readMany([
+      REQUETE_TEXTES,
+      ...REQUETES_LISTE,
+      ...REQUETES_MESURE,
+    ]);
+    const rules = vueReglesLues([states, dernieres, emplois]);
+    return choisirTendance(calculerMesure(entreeMesure(texts, mesure, rules)), ruleKeys);
+  }
+
   /** Écran « Progression » : tout est calculé par `src/analysis/progression/`. */
   async progress(now: number = Date.now()): Promise<Progression & { mesure: Mesure }> {
-    const [texts, faults, states, dernieres, ...mesure] = await this.driver.readMany([
+    const [texts, faults, states, dernieres, emplois, ...mesure] = await this.driver.readMany([
       REQUETE_TEXTES,
       // Seules les fautes comptées des semaines affichées servent.
       {
@@ -459,7 +488,7 @@ export class Journal {
       ...REQUETES_LISTE,
       ...REQUETES_MESURE,
     ]);
-    const rules = vueRegles(states as RuleState[], dernieres as Parameters<typeof vueRegles>[1]);
+    const rules = vueReglesLues([states, dernieres, emplois]);
     return {
       ...calculerProgression(
         { texts: texts as LigneTexte[], faults: faults as LigneFaute[], rules },

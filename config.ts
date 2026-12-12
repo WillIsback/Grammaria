@@ -17,7 +17,6 @@ export const config = {
   desktop: process.env.GRAMMARIA_DESKTOP === "1",
   /** Fichiers de l'interface (défaut : `dist/` à côté de server.ts). */
   distDir: process.env.GRAMMARIA_DIST_DIR ?? "",
-  validWordsPath: process.env.GRAMMARIA_VALID_WORDS_PATH ?? "",
   /** Réglages du LLM enregistrés par l'interface (mode bureau). */
   settingsPath: process.env.GRAMMARIA_SETTINGS_PATH ?? "",
   llmTarget: process.env.LLM_TARGET ?? "http://127.0.0.1:30000",
