@@ -48,7 +48,7 @@ evals/
 /moteur/
 /.moteur-build/
 
-# Données dupliquées (source de vérité : public/data/)
+# Journal local du serveur (JOURNAL_PATH par défaut : ./data/grammaria.db)
 data/
 .vitest/
 

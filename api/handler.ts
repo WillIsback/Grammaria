@@ -28,9 +28,6 @@ import { parseUpdate } from "./reglages.ts";
  * (`Request`, `Response`, `Headers`, `URL`, `ReadableStream`, `TextEncoder`).
  * Le journal, le correcteur, les réglages et le modèle sont
  * injectés (`api/deps.ts`).
- *
- * Le contrôle de l'hôte et de l'origine du mode bureau (DNS rebinding, CSRF)
- * n'est pas ici : il protège le port local du serveur Bun, absent du bureau.
  */
 
 /** Taille maximale d'un texte accepté par /api/check et /api/analyze (caractères). */
@@ -163,7 +160,7 @@ export function creerGestionnaire(
     const url = new URL(req.url);
     const path = url.pathname;
 
-    // === API: Réglages du LLM (modifiables en mode bureau uniquement) ===
+    // === API: Réglages du LLM (modifiables dans l'application de bureau uniquement) ===
     if (path === "/api/settings") {
       const headers = getCorsHeaders(req);
       if (req.method === "GET") return json(await reglages.vuePublique(), headers);

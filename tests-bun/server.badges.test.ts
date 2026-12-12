@@ -4,8 +4,7 @@ import { lancerServeur, type ServeurDeTest } from "./serveur.ts";
 
 /**
  * Routes des badges, sur un vrai serveur lancé dans un processus à part avec
- * un journal temporaire. Le mode bureau est activé pour vérifier que les
- * badges sont soumis aux mêmes contrôles que les autres routes du journal.
+ * un journal temporaire.
  */
 let serveur: ServeurDeTest;
 let BASE: string;
@@ -71,9 +70,7 @@ describe("Routes des badges", () => {
     expect(await reponse.json()).not.toHaveProperty("nouveauxBadges");
   });
 
-  it("applique les contrôles du mode bureau et refuse les autres méthodes", async () => {
-    const etranger = await fetch(`${BASE}/api/badges`, { headers: { Host: "evil.example" } });
-    expect(etranger.status).toBe(403);
+  it("refuse les autres méthodes", async () => {
     const post = await fetch(`${BASE}/api/badges`, { method: "POST" });
     expect(post.status).toBe(405);
   });

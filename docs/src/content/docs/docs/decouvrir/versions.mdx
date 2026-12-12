@@ -3,7 +3,7 @@ title: "Versions"
 description: "Ce que chaque version de Grammaria a apporté."
 ---
 
-Les versions sont publiées sur la page [Releases](https://github.com/WillIsback/Grammaria/releases) du dépôt. La dernière version publiée est la **0.5.1**, une version bêta.
+Les versions sont publiées sur la page [Releases](https://github.com/WillIsback/Grammaria/releases) du dépôt. La dernière version publiée est la **0.6.1**.
 
 ## Version 0.7.0 — plus de fautes couvertes (en préparation)
 
@@ -12,6 +12,12 @@ Les versions sont publiées sur la page [Releases](https://github.com/WillIsback
 - **Huit nouvelles confusions ont leur fiche** : quelle/qu'elle (au singulier), quand/quant/qu'en, ni/n'y, si/s'y, mais/mes/met, près/prêt, leur/leurs, et le futur confondu avec le conditionnel (-rai/-rais). Chacune a son test, ses questions de révision et, pour les sept paires, le suivi des emplois corrects. Le badge « Homophones apprivoisés » se gagne désormais parmi dix-huit fiches. Voir [Les fiches](/docs/utiliser/corrections/#les-fiches).
 
 **Historique de ces fautes** : elles étaient jusqu'ici enregistrées sous la règle du moteur qui les signalait (« quelle » ou « qu'elle », « leur » ou « leurs », futur ou conditionnel…), ou comme un accord pour « leur → leurs ». Elles le sont désormais sous leur fiche : leur suivi dans la [Progression](/docs/utiliser/progression/) repart de zéro sous ce nouveau nom, et les fautes déjà notées restent rattachées à l'ancienne règle.
+
+## Version 0.6.1 — ménage du serveur
+
+Aucun changement pour l'application de bureau ni pour l'image Docker.
+
+**Retiré** : le mode bureau du serveur web (`GRAMMARIA_DESKTOP`, `GRAMMARIA_SETTINGS_PATH`). Il permettait de régler le modèle depuis l'interface d'un serveur lancé sur son propre ordinateur ; l'application de bureau le remplace depuis la 0.3.0. Le serveur lit désormais ses réglages dans l'environnement seulement, et **Paramètres → IA** les affiche en lecture seule. Voir [Configuration](/docs/exploiter/configuration/#réglages-du-modèle).
 
 ## Version 0.6.0 — apprendre sans ralentir
 

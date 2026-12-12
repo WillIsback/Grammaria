@@ -35,7 +35,9 @@ export function choisirTendance(
   let meilleure: (typeof mesure.suivies)[number] | null = null;
   for (const r of mesure.suivies) {
     if (!duTexte.has(r.ruleKey) || !r.suffisant) continue;
+    // La baisse doit se voir dans les taux affichés, arrondis au dixième (#118).
     if (r.evolution === null || r.evolution >= 0) continue;
+    if ((r.depuis.taux ?? 0) >= (r.avant.taux ?? 0)) continue;
     if (!meilleure || r.evolution < (meilleure.evolution ?? 0)) meilleure = r;
   }
   if (!meilleure) return null;

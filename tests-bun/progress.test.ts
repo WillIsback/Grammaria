@@ -86,11 +86,6 @@ describe("GET /api/progress (serveur)", () => {
     expect(JSON.stringify(p)).not.toContain("apareil");
   });
 
-  it("refuse un en-tête Host étranger en mode bureau, comme les autres routes du journal", async () => {
-    const response = await fetch(`${base}/api/progress`, { headers: { Host: "evil.example" } });
-    expect(response.status).toBe(403);
-  });
-
   it("n'accepte que GET (et OPTIONS)", async () => {
     const post = await fetch(`${base}/api/progress`, { method: "POST" });
     expect(post.status).toBe(405);

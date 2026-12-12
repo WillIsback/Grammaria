@@ -3,9 +3,8 @@ import type { ApiKeyStorage, ServerSettings } from "../src/services/settings.ts"
 /**
  * Réglages du LLM : validation pure, sans lecture ni écriture de fichier.
  *
- * Partagée entre le serveur Bun (`settings.ts`, qui lit et écrit
- * `settings.json`) et le gestionnaire d'API (`api/handler.ts`), qui tourne
- * aussi dans la WebView du bureau : ce module n'importe rien de Bun ni de Node.
+ * Utilisée par le gestionnaire d'API (`api/handler.ts`), qui tourne aussi dans
+ * la WebView du bureau : ce module n'importe rien de Bun ni de Node.
  */
 
 export interface LlmSettings {
@@ -26,14 +25,6 @@ export type SettingsUpdate = Partial<LlmSettings>;
 export type { ApiKeyStorage, ServerSettings };
 
 const MAX_FIELD_LENGTH = 2_000;
-
-/**
- * Version du fichier de réglages. Avant la 2, l'application de bureau
- * démarrait avec le raisonnement du modèle actif et recopiait cette valeur
- * dans le fichier sans que l'utilisateur l'ait choisie : le champ
- * `llmDisableThinking` d'un fichier plus ancien est donc ignoré.
- */
-const SETTINGS_VERSION = 2;
 
 /** Valide une modification des réglages. Lève une erreur lisible si elle est invalide. */
 export function parseUpdate(input: unknown): SettingsUpdate {
@@ -63,69 +54,6 @@ export function parseUpdate(input: unknown): SettingsUpdate {
     update.llmDisableThinking = raw.llmDisableThinking;
   }
   return update;
-}
-
-/** Origine (schéma, hôte, port) d'une adresse enregistrée ; `null` si elle n'en est pas une. */
-function origin(target: string): string | null {
-  try {
-    return new URL(target).origin;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Réglages après une modification venue de l'interface. Décision du PO : si
- * l'adresse du modèle change de serveur (origine : schéma, hôte, port) sans
- * qu'une nouvelle clé soit fournie, la clé enregistrée est effacée : elle ne
- * doit jamais partir vers un autre serveur. Même règle que `apply_update`
- * (`src-tauri/src/store.rs`).
- */
-export function applySettingsUpdate(current: LlmSettings, update: SettingsUpdate): LlmSettings {
-  const next: LlmSettings = { ...current, ...update };
-  if (update.llmApiKey === undefined && origin(next.llmTarget) !== origin(current.llmTarget)) {
-    next.llmApiKey = "";
-  }
-  return next;
-}
-
-/**
- * Contenu d'un fichier de réglages déjà décodé (JSON) → réglages valides.
- * Un fichier antérieur à la version 2 perd son `llmDisableThinking`.
- * Lève une erreur si le contenu est invalide.
- */
-export function parseSettingsFile(raw: unknown): SettingsUpdate {
-  if (raw && typeof raw === "object") {
-    const copy = { ...(raw as Record<string, unknown>) };
-    if (((copy.settingsVersion as number | undefined) ?? 1) < SETTINGS_VERSION) {
-      delete copy.llmDisableThinking;
-    }
-    delete copy.settingsVersion;
-    return parseUpdate(copy);
-  }
-  return parseUpdate(raw);
-}
-
-/** Contenu à enregistrer dans le fichier de réglages (avec sa version). */
-export function settingsFileContent(settings: LlmSettings): LlmSettings & {
-  settingsVersion: number;
-} {
-  return { settingsVersion: SETTINGS_VERSION, ...settings };
-}
-
-/** Vue publique des réglages : la clé API n'est jamais renvoyée au navigateur. */
-export function publicSettingsView(
-  settings: LlmSettings,
-  state: { editable: boolean; configured: boolean },
-): ServerSettings {
-  return {
-    editable: state.editable,
-    configured: state.configured,
-    llmTarget: settings.llmTarget,
-    llmModelName: settings.llmModelName,
-    llmDisableThinking: settings.llmDisableThinking,
-    hasApiKey: settings.llmApiKey !== "",
-  };
 }
 
 /** Refus d'une adresse avec paramètres (`?…`, `#…`) ou identifiants (`utilisateur:mot-de-passe@`). */

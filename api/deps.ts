@@ -77,7 +77,7 @@ export interface CorrecteurDeps {
 
 /** Réglages du LLM. La clé API n'en sort jamais. */
 export interface ReglagesDeps {
-  /** Vue publique (sans la clé API). `editable` : modifiables (mode bureau). */
+  /** Vue publique (sans la clé API). `editable` : modifiables (application de bureau). */
   vuePublique(): MaybePromise<ServerSettings>;
   /**
    * Applique et enregistre une modification déjà validée (`parseUpdate`) ;

@@ -10,7 +10,6 @@ import { creerGestionnaire } from "./api/handler.ts";
 import type { FragmentModele, ModeleDeps } from "./api/deps.ts";
 import { config } from "./config.ts";
 import { GrammarChecker } from "./grammar.ts";
-import { SettingsStore } from "./settings.ts";
 import { avecEnTetesSecurite, cheminStatique } from "./statique.ts";
 import { Journal } from "./journal.ts";
 import { ouvrirPiloteBun } from "./journal.driver.bun.ts";
@@ -18,20 +17,14 @@ import { listerModelesAmont } from "./src/utils/modeles.ts";
 import { downstreamHeaders, upstreamHeaders } from "./src/utils/upstream.ts";
 
 /**
- * Serveur Bun (version web, Docker ou serveur local) : fichiers de l'interface,
- * contrôles du mode bureau, et dépendances réelles (SQLite, fichiers, SDK OpenAI)
+ * Serveur Bun (version web, Docker ou serveur local) : fichiers de l'interface
+ * et dépendances réelles (SQLite, fichiers, SDK OpenAI)
  * du gestionnaire d'API. Les routes `/api/*` et `/v1/*` sont dans
  * `api/handler.ts`, partagé avec l'application de bureau (qui ne lance pas ce
  * serveur : le gestionnaire y tourne dans la page).
  */
 
 const DIST_DIR = resolve(config.distDir || join(import.meta.dir, "dist"));
-
-// En mode bureau, les réglages du LLM saisis dans l'interface remplacent ceux
-// de l'environnement (chargés ici, avant la création du client).
-const settings = new SettingsStore(
-  config.desktop && config.settingsPath ? config.settingsPath : null,
-);
 
 // Journal impossible à ouvrir (créé par une version plus récente, fichier
 // abîmé, dossier interdit) : arrêt net avec la cause, sans pile d'appels.
@@ -59,37 +52,11 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
-let llmClient: OpenAI;
-
-/** (Re)crée le client du LLM ; rappelé quand les réglages changent (mode bureau). */
-function connectLlm(): void {
-  llmClient = new OpenAI({
-    baseURL: `${config.llmTarget}/v1`,
-    apiKey: config.llmApiKey || "unused",
-  });
-}
-connectLlm();
-
-/**
- * Mode bureau (serveur local d'un seul utilisateur, GRAMMARIA_DESKTOP=1) : le
- * serveur n'écoute qu'en local, mais une page web ouverte
- * dans le navigateur peut quand même l'appeler. On refuse donc un en-tête
- * Host étranger (DNS rebinding) et toute requête de modification venue d'une
- * autre origine (CSRF), par exemple pour rediriger les textes vers un autre LLM.
- */
-function rejectForeignRequest(req: Request, url: URL): Response | null {
-  if (!config.desktop) return null;
-  const allowedHosts = [`127.0.0.1:${config.port}`, `localhost:${config.port}`];
-  if (!allowedHosts.includes(req.headers.get("Host") ?? "")) {
-    return new Response("Forbidden", { status: 403 });
-  }
-  const origin = req.headers.get("Origin");
-  const safe = req.method === "GET" || req.method === "HEAD";
-  if (!safe && origin !== null && origin !== url.origin) {
-    return new Response("Forbidden", { status: 403 });
-  }
-  return null;
-}
+// Le modèle se règle par l'environnement : jamais depuis l'interface (réglages en lecture seule).
+const llmClient = new OpenAI({
+  baseURL: `${config.llmTarget}/v1`,
+  apiKey: config.llmApiKey || "unused",
+});
 
 type LlmChunk = {
   choices?: Array<{
@@ -141,16 +108,21 @@ const gestionnaireApi = creerGestionnaire({
   journal,
   correcteur: grammar,
   reglages: {
-    vuePublique: () => settings.publicView(),
-    mettreAJour(update) {
-      const view = settings.update(update);
-      connectLlm();
-      return view;
+    vuePublique: () => ({
+      editable: false,
+      configured: config.llmTarget !== "",
+      llmTarget: config.llmTarget,
+      llmModelName: config.llmModelName,
+      llmDisableThinking: config.llmDisableThinking,
+      hasApiKey: config.llmApiKey !== "",
+    }),
+    mettreAJour: () => {
+      throw new Error("Les réglages ne sont pas modifiables sur ce serveur.");
     },
   },
   modele,
   options: {
-    bureau: config.desktop,
+    bureau: false,
     // L'image Docker reçoit le tag de la release (« v0.5.0 ») ; hors image : « 0.0.0 ».
     versionApplication: async () => (process.env.GRAMMARIA_VERSION || "0.0.0").replace(/^v/, ""),
     originesCors: config.corsOrigins,
@@ -164,9 +136,6 @@ Bun.serve({
   async fetch(req: Request, server: Bun.Server<undefined>): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
-
-    const forbidden = rejectForeignRequest(req, url);
-    if (forbidden) return forbidden;
 
     // Large inputs can spend >10s in prefill before the first token. Bun.serve
     // closes idle connections after 10s by default, which aborted the request

@@ -8,7 +8,7 @@ import { lancerServeur, type ServeurDeTest } from "./serveur.ts";
 /**
  * Contrat HTTP de toutes les routes d'API, sur un vrai serveur lancé dans un
  * processus à part : statuts, en-têtes CORS, corps JSON, méthodes refusées,
- * contrôles du mode bureau. Un faux serveur de modèle (compatible OpenAI)
+ * réglages en lecture seule. Un faux serveur de modèle (compatible OpenAI)
  * tourne dans ce processus pour les routes /v1/*.
  */
 
@@ -52,29 +52,29 @@ const ENV_LLM = {
   CORS_ORIGIN: "",
 };
 
-let bureau: ServeurDeTest;
+let local: ServeurDeTest;
 let serveur: ServeurDeTest;
 
 beforeAll(async () => {
-  [bureau, serveur] = await Promise.all([
+  [local, serveur] = await Promise.all([
     lancerServeur({
       env: ENV_LLM,
       // Une interface construite, pour les requêtes qui retombent sur les fichiers statiques.
       preparer: (dir) => writeFileSync(join(dir, "index.html"), "<!doctype html><title>G</title>"),
     }),
     lancerServeur({
-      env: { ...ENV_LLM, GRAMMARIA_DESKTOP: "0", CORS_ORIGIN: "https://app.example" },
+      env: { ...ENV_LLM, CORS_ORIGIN: "https://app.example" },
     }),
   ]);
 }, 30_000);
 
 afterAll(async () => {
-  bureau?.arreter();
+  local?.arreter();
   serveur?.arreter();
   await amont.stop(true);
 });
 
-const appel = (path: string, init?: RequestInit, cible = bureau) => fetch(cible.base + path, init);
+const appel = (path: string, init?: RequestInit, cible = local) => fetch(cible.base + path, init);
 
 const json = (method: string, body: unknown, headers: Record<string, string> = {}) => ({
   method,
@@ -141,58 +141,6 @@ describe("En-têtes CORS", () => {
     expect(response.headers.get("Content-Type")).toBe("application/json");
     expect(await response.text()).toBe("");
   });
-
-  it("en mode bureau, une pré-vérification d'une autre origine est refusée (403)", async () => {
-    const response = await appel("/api/check", { method: "OPTIONS", headers: { Origin: LOCAL } });
-    expect(response.status).toBe(403);
-    const memeOrigine = await appel("/api/check", {
-      method: "OPTIONS",
-      headers: { Origin: bureau.base },
-    });
-    expect(memeOrigine.status).toBe(200);
-    expect(memeOrigine.headers.get("Access-Control-Allow-Origin")).toBe(bureau.base);
-  });
-});
-
-describe("Contrôles du mode bureau", () => {
-  it.each([
-    "/api/settings",
-    "/api/analyze",
-    "/api/journal",
-    "/api/rules",
-    "/api/rules/events",
-    "/api/check",
-    "/v1/models",
-    "/",
-  ])("refuse un en-tête Host étranger sur %s", async (path) => {
-    const response = await appel(path, { headers: { Host: "evil.example" } });
-    expect(response.status).toBe(403);
-    expect(await response.text()).toBe("Forbidden");
-  });
-
-  it("refuse une modification venue d'une autre origine, accepte la même origine", async () => {
-    for (const [path, method] of [
-      ["/api/settings", "PUT"],
-      ["/api/analyze", "POST"],
-      ["/api/journal", "DELETE"],
-      ["/api/rules/answer", "POST"],
-      ["/api/check", "POST"],
-      ["/v1/chat/completions", "POST"],
-    ] as const) {
-      const response = await appel(path, json(method, "{", { Origin: ETRANGER }));
-      expect(response.status).toBe(403);
-      expect(await response.text()).toBe("Forbidden");
-    }
-    const memeOrigine = await appel("/api/check", json("POST", "{", { Origin: bureau.base }));
-    await attendJson(memeOrigine, 400, JSON_INVALIDE);
-  });
-
-  it("hors mode bureau, ni l'hôte ni l'origine ne sont filtrés", async () => {
-    const hote = await appel("/api/journal", { headers: { Host: "evil.example" } }, serveur);
-    expect(hote.status).toBe(200);
-    const origine = await appel("/api/check", json("POST", "{", { Origin: ETRANGER }), serveur);
-    await attendJson(origine, 400, JSON_INVALIDE);
-  });
 });
 
 describe("/api/settings", () => {
@@ -201,73 +149,13 @@ describe("/api/settings", () => {
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe(LOCAL);
     expect(await response.clone().text()).not.toContain(CLE_API);
     await attendJson(response, 200, {
-      editable: true,
-      configured: false,
+      editable: false,
+      configured: true,
       llmTarget: CIBLE,
       llmModelName: "",
       llmDisableThinking: true,
       hasApiKey: true,
     });
-  });
-
-  it("PUT refuse un corps invalide (400) et garde les réglages", async () => {
-    const malforme = await attendJson(await appel("/api/settings", json("PUT", "{")), 400);
-    expect(typeof malforme.error).toBe("string");
-    await attendJson(await appel("/api/settings", json("PUT", { llmTarget: "ftp://x" })), 400, {
-      error: "L'adresse du modèle doit commencer par http:// ou https://.",
-    });
-    await attendJson(await appel("/api/settings", json("PUT", null)), 400, {
-      error: "Réglages invalides.",
-    });
-    const apres = await attendJson(await appel("/api/settings"), 200);
-    expect(apres.llmTarget).toBe(CIBLE);
-  });
-
-  it("PUT enregistre, normalise l'adresse et ne renvoie pas la clé", async () => {
-    const response = await appel(
-      "/api/settings",
-      json("PUT", { llmTarget: `${CIBLE}/v1/`, llmModelName: "modele-choisi" }),
-    );
-    expect(await response.clone().text()).not.toContain(CLE_API);
-    await attendJson(response, 200, {
-      editable: true,
-      configured: true,
-      llmTarget: CIBLE,
-      llmModelName: "modele-choisi",
-      llmDisableThinking: true,
-      hasApiKey: true,
-    });
-    // Revient au modèle détecté pour la suite.
-    await attendJson(await appel("/api/settings", json("PUT", { llmModelName: "" })), 200);
-  });
-
-  it("PUT vers un autre serveur sans nouvelle clé efface la clé : elle ne part jamais vers lui", async () => {
-    let authorization: string | null | undefined;
-    const autre = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        authorization = req.headers.get("Authorization");
-        return Response.json({ data: [{ id: "autre-modele" }] });
-      },
-    });
-    try {
-      const vue = await attendJson(
-        await appel("/api/settings", json("PUT", { llmTarget: `http://127.0.0.1:${autre.port}` })),
-        200,
-      );
-      expect(vue.hasApiKey).toBe(false);
-      expect((await appel("/v1/models")).status).toBe(200);
-      expect(authorization).toBeDefined();
-      expect(authorization ?? "").not.toContain(CLE_API);
-    } finally {
-      // Revient au faux modèle, avec sa clé, pour la suite.
-      await attendJson(
-        await appel("/api/settings", json("PUT", { llmTarget: CIBLE, llmApiKey: CLE_API })),
-        200,
-      );
-      await autre.stop(true);
-    }
   });
 
   it("refuse les autres méthodes, OPTIONS compris (405)", async () => {
@@ -276,15 +164,10 @@ describe("/api/settings", () => {
     }
   });
 
-  it("hors mode bureau, les réglages sont en lecture seule (403)", async () => {
-    const vue = await attendJson(await appel("/api/settings", undefined, serveur), 200);
-    expect(vue).toMatchObject({ editable: false, hasApiKey: true });
-    expect(JSON.stringify(vue)).not.toContain(CLE_API);
-    await attendJson(
-      await appel("/api/settings", json("PUT", { llmTarget: ETRANGER }), serveur),
-      403,
-      { error: "Settings are read-only" },
-    );
+  it("les réglages sont en lecture seule : le modèle se règle par l'environnement (403)", async () => {
+    await attendJson(await appel("/api/settings", json("PUT", { llmTarget: ETRANGER })), 403, {
+      error: "Settings are read-only",
+    });
   });
 });
 
@@ -432,14 +315,14 @@ describe("/v1/* (serveur du modèle)", () => {
           correction_mode: "fluide",
           messages: [{ role: "user", content: "bonjour a tous" }],
         },
-        { Origin: bureau.base },
+        { Origin: local.base },
       ),
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("text/event-stream");
     expect(response.headers.get("Cache-Control")).toBe("no-cache");
     expect(response.headers.get("X-Accel-Buffering")).toBe("no");
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(bureau.base);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(local.base);
 
     const events = (await response.text())
       .split("\n\n")
@@ -460,10 +343,7 @@ describe("/v1/* (serveur du modèle)", () => {
   });
 
   it("POST /v1/chat/completions avec un corps invalide : 502", async () => {
-    const response = await appel(
-      "/v1/chat/completions",
-      json("POST", "{", { Origin: bureau.base }),
-    );
+    const response = await appel("/v1/chat/completions", json("POST", "{", { Origin: local.base }));
     const body = await attendJson(response, 502);
     expect(body.error).toBe("LLM unavailable");
     expect(typeof body.details).toBe("string");
@@ -486,10 +366,15 @@ describe("/v1/* (serveur du modèle)", () => {
   });
 
   it("répond 502 quand le serveur du modèle est injoignable", async () => {
-    await attendJson(
-      await appel("/api/settings", json("PUT", { llmTarget: "http://127.0.0.1:9" })),
-      200,
-    );
-    await attendJson(await appel("/v1/models"), 502, { error: "LLM unavailable" });
+    const injoignable = await lancerServeur({
+      env: { ...ENV_LLM, LLM_TARGET: "http://127.0.0.1:9" },
+    });
+    try {
+      await attendJson(await appel("/v1/models", undefined, injoignable), 502, {
+        error: "LLM unavailable",
+      });
+    } finally {
+      injoignable.arreter();
+    }
   });
 });
