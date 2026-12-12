@@ -59,6 +59,16 @@ describe("choisirTendance — la progression avant la note (issue #63)", () => {
     expect(choisirTendance(mesure([stable, hausse]), ["A", "B"])).toBeNull();
   });
 
+  it("ne dit rien quand la baisse disparaît à l'arrondi des taux affichés (#118)", () => {
+    const infime = regle({
+      ruleKey: "A",
+      evolution: -1,
+      avant: { textes: 40, mots: 6000, fautes: 31, taux: 5.1 },
+      depuis: { textes: 400, mots: 60000, fautes: 305, taux: 5.1 },
+    });
+    expect(choisirTendance(mesure([infime]), ["A"])).toBeNull();
+  });
+
   it("ne dit rien tant que le volume est insuffisant", () => {
     const m = mesure([regle({ ruleKey: "A", suffisant: false, evolution: null })]);
     expect(choisirTendance(m, ["A"])).toBeNull();
