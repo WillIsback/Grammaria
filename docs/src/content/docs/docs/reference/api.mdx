@@ -249,7 +249,7 @@ Bilan de la période (entier de 1 à 365 jours ; 7 si `days` est absent ou illis
 
 ### `GET /api/progress`
 
-Tout l'écran **Progression** en une seule requête, calculé depuis le journal par `src/analysis/progression/calcul.ts` (réglages dans `reglages.ts`). Les semaines vont du lundi 0 h au lundi suivant, heure locale du serveur ; la dernière est la semaine en cours. L'état des règles est celui qui est enregistré : « acquise » n'est réévalué qu'à un `POST /api/analyze`. Mêmes contrôles que les autres routes du journal (en-tête `Host` et origine en mode bureau, CORS) ; 405 pour une autre méthode que `GET` ou `OPTIONS`.
+Tout l'écran **Progression** en une seule requête, calculé depuis le journal par `src/analysis/progression/calcul.ts` (réglages dans `reglages.ts`). Les semaines vont du lundi 0 h au lundi suivant, heure locale du serveur ; la dernière est la semaine en cours. L'état des règles est celui qui est enregistré : « acquise » n'est réévalué qu'à un `POST /api/analyze`. Mêmes contrôles que les autres routes du journal (CORS) ; 405 pour une autre méthode que `GET` ou `OPTIONS`.
 
 Réponse (extrait, deux semaines sur douze) :
 
@@ -481,4 +481,4 @@ Catalogue complet, dans l'ordre d'affichage : chaque badge, obtenu ou non, avec 
 | `progression.seuil` | valeur à atteindre ; pour `noteMoyenne`, une note sur 20 |
 | `progression.detail` | précision éventuelle, en clair |
 
-Cette route est soumise aux mêmes contrôles que les autres routes du journal (en mode bureau : en-tête `Host` local obligatoire). 405 pour une autre méthode que `GET`.
+Cette route est soumise aux mêmes contrôles que les autres routes du journal. 405 pour une autre méthode que `GET`.

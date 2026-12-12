@@ -7,13 +7,13 @@ import { expect } from "vite-plus/test";
 //
 // Depuis la v0.3.0, les routes /api/* et /v1/* sont dans api/handler.ts
 // (partagé avec l'application de bureau, dépendances injectées) ; server.ts
-// garde Bun.serve, les contrôles du mode bureau et les dépendances réelles
-// (client OpenAI, relais HTTP, réglages). Chaque test lit le fichier où vit le
+// garde Bun.serve et les dépendances réelles
+// (client OpenAI, relais HTTP, réglages en lecture seule). Chaque test lit le fichier où vit le
 // code qu'il vérifie.
 
 const root = join(import.meta.dirname, "../..");
 
-/** Texte de server.ts (Bun.serve, mode bureau, client OpenAI, relais amont). */
+/** Texte de server.ts (Bun.serve, client OpenAI, relais amont). */
 export const serverSource = readFileSync(join(root, "server.ts"), "utf-8");
 
 /** Texte de api/handler.ts (routes, CORS, validations, logique du relais de conversation). */

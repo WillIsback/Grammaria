@@ -9,16 +9,8 @@ export const config = {
    * inverse authentifiant : le serveur n'a pas d'authentification.
    */
   host: process.env.HOST ?? "127.0.0.1",
-  /**
-   * Mode bureau (GRAMMARIA_DESKTOP=1) : serveur local d'un seul utilisateur, lancé sans
-   * Docker ; réglages du LLM modifiables depuis l'interface, requêtes d'autres hôtes ou
-   * origines refusées. L'application de bureau, elle, n'utilise plus le serveur Bun.
-   */
-  desktop: process.env.GRAMMARIA_DESKTOP === "1",
   /** Fichiers de l'interface (défaut : `dist/` à côté de server.ts). */
   distDir: process.env.GRAMMARIA_DIST_DIR ?? "",
-  /** Réglages du LLM enregistrés par l'interface (mode bureau). */
-  settingsPath: process.env.GRAMMARIA_SETTINGS_PATH ?? "",
   llmTarget: process.env.LLM_TARGET ?? "http://127.0.0.1:30000",
   llmApiKey: process.env.LLM_API_KEY ?? "",
   llmModelName: process.env.LLM_MODEL_NAME ?? "",
