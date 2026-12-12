@@ -20,8 +20,8 @@ import { SEUILS } from "../regles/seuils";
 import { calculerMesure, type EntreeMesure, type MesureRegle, type SyntheseGroupe } from "./mesure";
 import { MESURE } from "./reglages";
 
-export const FORMAT_EXPORT = "grammaria-beta";
-export const VERSION_EXPORT = 1;
+const FORMAT_EXPORT = "grammaria-beta";
+const VERSION_EXPORT = 1;
 
 /** Durée d'une semaine relative : 7 × 24 heures, sans calendrier ni fuseau. */
 export const SEMAINE_MS = 7 * 24 * 60 * 60 * 1000;
