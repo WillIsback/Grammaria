@@ -118,14 +118,14 @@ Les lots patch ajoutent du code sans jamais en retirer. Avant d'ouvrir un lot **
 
 Catégories habituelles (adapter au langage) :
 
-| Gate | Contenu |
-|---|---|
-| code-quality | formatage, lint, typage, actionlint, zizmor (sécurité des workflows), lockfiles |
-| test | tests unitaires, couverture |
-| security | Dependency Review, Gitleaks, Trivy, scan de dépendances, registre d'exceptions de sécurité avec expiration |
-| codeql | CodeQL `security-extended` sur les langages modifiés |
-| traceability | issue référencée, type de PR valide, cohérence du bump semver déclaré avec le titre |
-| Aikido | analyse via l'app GitHub Aikido |
+| Gate         | Contenu                                                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| code-quality | formatage, lint, typage, actionlint, zizmor (sécurité des workflows), lockfiles                            |
+| test         | tests unitaires, couverture                                                                                |
+| security     | Dependency Review, Gitleaks, Trivy, scan de dépendances, registre d'exceptions de sécurité avec expiration |
+| codeql       | CodeQL `security-extended` sur les langages modifiés                                                       |
+| traceability | issue référencée, type de PR valide, cohérence du bump semver déclaré avec le titre                        |
+| Aikido       | analyse via l'app GitHub Aikido                                                                            |
 
 Toutes vertes → merge → release.
 
@@ -151,7 +151,7 @@ interactive** pour la période qui suit (jusqu'au lot suivant ou à la prochaine
   une issue épinglée à cases, ou une vue du Project). Le contenu vit dans les données, pas dans
   le code de la page : la même page sert de modèle d'une release à l'autre.
 - **Trois blocs** :
-  1. **À vérifier** — une ligne par point, états *À faire / OK / Problème / Reporté* et une
+  1. **À vérifier** — une ligne par point, états _À faire / OK / Problème / Reporté_ et une
      note libre. On y met : la mise à jour réelle depuis la version précédente ; l'usage réel
      de la version publiée ; les réserves levées sans test sur l'alpha, à confirmer dès que
      l'occasion se présente ; les bugs connus du backlog à reproduire, candidats du prochain
@@ -218,13 +218,13 @@ Mise en place automatisée : skill `semver-repo-setup` (scaffold + réglages Git
 
 Un Project par dépôt, lié au dépôt. Colonnes = champ **Status** :
 
-| Status | Signification | Déplacée par |
-|---|---|---|
-| Backlog | issue créée, sans milestone | workflow « Auto-add » |
-| Planifié | rattachée à un milestone (= lot) | l'agent/l'humain en posant le milestone |
-| En cours | sous-branche `<type>/<version>-<tâche>` ouverte | l'agent au démarrage de la tâche |
-| Intégré au lot | sous-branche fusionnée dans la branche de lot | l'agent après la fusion |
-| Fait | PR de lot fusionnée sur main, issue fermée | workflow « Item closed » |
+| Status         | Signification                                   | Déplacée par                            |
+| -------------- | ----------------------------------------------- | --------------------------------------- |
+| Backlog        | issue créée, sans milestone                     | workflow « Auto-add »                   |
+| Planifié       | rattachée à un milestone (= lot)                | l'agent/l'humain en posant le milestone |
+| En cours       | sous-branche `<type>/<version>-<tâche>` ouverte | l'agent au démarrage de la tâche        |
+| Intégré au lot | sous-branche fusionnée dans la branche de lot   | l'agent après la fusion                 |
+| Fait           | PR de lot fusionnée sur main, issue fermée      | workflow « Item closed »                |
 
 - **`Closes #N` ne ferme l'issue qu'au merge sur la branche par défaut** : une
   sous-branche fusionnée dans le lot laisse l'issue ouverte (c'est voulu). La colonne
