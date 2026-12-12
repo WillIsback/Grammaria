@@ -76,42 +76,24 @@ describe("server.ts — correcteur grammatical intégré", () => {
   });
 });
 
-// Mode bureau du serveur (serveur local d'un seul utilisateur) : réglages modifiables depuis l'interface.
-describe("server.ts — mode bureau", () => {
-  it("écoute sur l'interface configurée (127.0.0.1 en mode bureau)", () => {
+// Réglages du modèle : modifiables dans l'application de bureau (gestionnaire dans
+// la WebView), jamais sur le serveur Bun, qui les lit dans l'environnement (#80).
+describe("server.ts — réglages en lecture seule", () => {
+  it("écoute sur l'interface configurée", () => {
     expect(serverSource).toMatch(/hostname:\s*config\.host/);
   });
 
-  // Les routes sont dans api/handler.ts : le filtre précède l'appel du
-  // gestionnaire (et les fichiers statiques), et le gestionnaire ne filtre rien.
-  it("filtre chaque requête (Host et origine) avant tout traitement", () => {
-    const fetchStart = serverSource.indexOf("async fetch(req");
-    const guard = serverSource.indexOf("rejectForeignRequest(req, url)", fetchStart);
-    const firstRoute = serverSource.indexOf("await gestionnaireApi(req)", fetchStart);
-    const statics = serverSource.indexOf("// === Static Files", fetchStart);
-    expect(guard).toBeGreaterThan(fetchStart);
-    expect(firstRoute).toBeGreaterThan(-1);
-    expect(guard).toBeLessThan(firstRoute);
-    expect(guard).toBeLessThan(statics);
-    expect(serverSource).not.toMatch(/if \(path === "\/api\//);
-  });
-
-  it("ne modifie les réglages que s'ils sont éditables, puis reconnecte le LLM", () => {
+  it("le gestionnaire ne modifie les réglages que s'ils sont éditables", () => {
     const block = handlerSource.slice(handlerSource.indexOf('if (path === "/api/settings")'));
     expect(block.slice(0, 1200)).toMatch(
       /const vue = await reglages\.vuePublique\(\);\s*if \(!vue\.editable\)/,
     );
-    expect(block.slice(0, 1200)).toMatch(
-      /await reglages\.mettreAJour\(parseUpdate\(await req\.json\(\)\)\);\s*oublierModele\(\);/,
-    );
-    // Le serveur enregistre puis reconnecte le client OpenAI.
-    expect(serverSource).toMatch(/settings\.update\(update\);\s*connectLlm\(\);/);
   });
 
-  it("les réglages ne sont éditables qu'en mode bureau", () => {
-    expect(serverSource).toMatch(
-      /new SettingsStore\(\s*config\.desktop && config\.settingsPath \? config\.settingsPath : null,?\s*\)/,
-    );
+  it("le serveur déclare ses réglages non modifiables", () => {
+    expect(serverSource).toMatch(/editable: false,/);
+    expect(serverSource).toMatch(/bureau: false,/);
+    expect(serverSource).not.toMatch(/GRAMMARIA_DESKTOP|config\.desktop|SettingsStore/);
   });
 });
 

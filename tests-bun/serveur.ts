@@ -4,8 +4,7 @@ import { join } from "node:path";
 
 /**
  * Lance le vrai serveur (`server.ts`) dans un processus à part, avec un
- * dossier temporaire pour le journal, les réglages et les
- * fichiers de l'interface. Le mode bureau est activé par défaut.
+ * dossier temporaire pour le journal et les fichiers de l'interface.
  */
 export interface ServeurDeTest {
   base: string;
@@ -37,9 +36,7 @@ export async function lancerServeur(options: OptionsServeur = {}): Promise<Serve
       ...process.env,
       PORT: String(port),
       HOST: "127.0.0.1",
-      GRAMMARIA_DESKTOP: "1",
       JOURNAL_PATH: join(dir, "journal.db"),
-      GRAMMARIA_SETTINGS_PATH: join(dir, "settings.json"),
       GRAMMARIA_DIST_DIR: dir,
       OTEL_EXPORTER_OTLP_ENDPOINT: "",
       ...options.env,
