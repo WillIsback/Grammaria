@@ -7,14 +7,17 @@ Les versions sont publiées sur la page [Releases](https://github.com/WillIsback
 
 ## Version 0.9.0 (en préparation)
 
-- **Règles témoins** pour la bêta 2 : à son premier signalement, une règle sur deux, tirée au sort, attend 21 jours avant de recevoir astuces, choix et questions de révision. La comparaison des deux groupes, chez la même personne, isole l'effet des interventions. Actif par défaut sur le bureau (section **Apprentissage**), coupé sur le serveur (`GRAMMARIA_TEMOINS`). L'export de la bêta passe en version 2 et porte le groupe de chaque règle.
+- **Règles témoins** pour la bêta 2 : à son premier signalement, une règle sur deux, tirée au sort, attend 21 jours avant de recevoir astuces, choix et questions de révision. La comparaison des deux groupes, chez la même personne, isole l'effet des interventions. Actif par défaut sur le bureau (menu **Paramètres**, rubrique **Apprentissage**), coupé sur le serveur (`GRAMMARIA_TEMOINS`). L'export de la bêta passe en version 2 et porte le groupe de chaque règle.
 - **Le journal suit des notions** : les fautes du moteur sont rangées sous 49 notions de grammaire (accord du participe passé avec avoir, négation, chaque paire d'homophones…) au lieu de centaines de règles techniques. Une faute répétée sur des mots différents compte pour la même notion. L'orthographe d'usage et les majuscules restent hors du cycle d'apprentissage. Voir [Les notions](/docs/utiliser/note-et-journal/#les-notions).
 - **Mise à jour automatique du journal** : à la première ouverture, les anciennes règles sont regroupées sous leur notion, sans perte d'historique.
+- **Menu Paramètres** : les cases Corrections (grammaire, orthographe, syntaxe, style) et Apprentissage (question de révision, règles témoins, turbo) y ont leur rubrique ; la barre latérale garde le mode de correction et le journal.
+- **L'astuce situe l'erreur** : la forme corrigée qu'elle explique est surlignée dans le texte corrigé.
+- **Corrections** : un texte repris du cache ne réannonce plus de badge ; un export refusé dit pourquoi (mode turbo).
 
 ## Version 0.8.0 — démonstration et protection du serveur
 
 - **Un texte déjà corrigé n'est plus recorrigé** : avec les mêmes réglages et le même modèle, le dernier résultat revient aussitôt, sans appel au modèle ni nouvelle entrée dans le journal. **Maj+clic** sur **Corriger** force une nouvelle correction.
-- **Mode turbo**, désactivé par défaut, pour une démonstration : un jour d'apprentissage dure une minute (bureau : section **Apprentissage** ; serveur : `GRAMMARIA_TURBO_MINUTES`). L'export de la bêta est alors refusé.
+- **Mode turbo**, désactivé par défaut, pour une démonstration : un jour d'apprentissage dure une minute (bureau : menu **Paramètres**, rubrique **Apprentissage** ; serveur : `GRAMMARIA_TURBO_MINUTES`). L'export de la bêta est alors refusé.
 - **Limite de débit du serveur web** : `GRAMMARIA_LIMITE_PAR_MINUTE` corrections par minute et par adresse (30 par défaut). Voir [Configuration](/docs/exploiter/configuration/#limite-de-débit).
 
 ## Version 0.7.2 — ménage du journal
@@ -49,7 +52,7 @@ Cinq évolutions des mécaniques d'apprentissage, issues d'une étude de la rech
 - **Le mot est masqué pendant le choix entre deux formes** : dans le texte corrigé, il est remplacé par un blanc tant que vous n'avez pas répondu. La question demande de le retrouver, pas de le lire.
 - **Une règle acquise sur des emplois corrects** : pour les confusions de mots (a/à, on/ont…), il faut l'avoir employée sans faute dans 5 textes sur 3 jours, en plus des 14 jours sans faute. Ne pas s'en servir ne suffit plus.
 - **Une seule astuce avant le choix**, au lieu de trois.
-- **Une question de révision pendant que le modèle écrit**, sur une phrase d'exemple, à intervalle croissant après chaque bonne réponse. Elle se désactive dans les réglages, section **Apprentissage**.
+- **Une question de révision pendant que le modèle écrit**, sur une phrase d'exemple, à intervalle croissant après chaque bonne réponse. Elle se désactive dans le menu **Paramètres**, rubrique **Apprentissage**.
 - **La progression avant la note** : quand une faute revient moins souvent depuis sa première astuce, une ligne le dit avant la note sur 20.
 
 Le journal ne garde toujours aucun texte : les deux nouveautés qu'il enregistre (emploi correct d'une règle, question de révision) ne portent que la règle et la date.
