@@ -82,8 +82,57 @@ jobs:
       security-events: write
       actions: read
 
+  # Extension de navigateur (#163) : Firefox signée par AMO (non listée, clés
+  # d'API dans l'environnement web-extensions) ; le paquet Chromium est
+  # téléversé à la main sur le Chrome Web Store et Edge Add-ons.
+  extensions:
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: web-extensions
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          # Job de publication : aucun cache partagé avec les PR.
+          no-cache: true
+
+      - name: Construire les paquets Firefox et Chromium
+        run: bun scripts/extensions/construire.ts "$TAG"
+
+      - name: Signer le paquet Firefox (AMO, non listé)
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WEB_EXT_API_KEY" ]; then
+            echo "::warning::Clés AMO absentes : paquet Firefox non signé."
+            exit 0
+          fi
+          npx --yes web-ext@10.10.0 sign --channel=unlisted \
+            --source-dir dist/extensions/firefox --artifacts-dir dist/extensions/signe
+          for xpi in dist/extensions/signe/*.xpi; do
+            mv "$xpi" "dist/extensions/grammaria-firefox-$(basename "$xpi" | sed 's/^[^0-9]*//')"
+          done
+
+      - name: Publier les paquets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grammaria-extensions
+          path: |
+            dist/extensions/*.zip
+            dist/extensions/*.xpi
+          if-no-files-found: error
+
   release:
-    needs: [check-tag, ci, desktop, codeql]
+    needs: [check-tag, ci, desktop, codeql, extensions]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -160,6 +209,12 @@ jobs:
           path: desktop
           merge-multiple: true
 
+      - name: Download browser extensions
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: grammaria-extensions
+          path: desktop
+
       # Les fichiers publiés sont exactement ceux que build-desktop a contrôlés
       # (signatures Azure vérifiées sur Windows, autotest, garde de taille) :
       # on revérifie leurs sommes de contrôle et la présence de chaque paquet.
@@ -182,7 +237,7 @@ jobs:
       - name: Attestation de provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: "desktop/*.deb, desktop/*.AppImage, desktop/*.msi, desktop/*-setup.exe, desktop/grammaria.cdx.json"
+          subject-path: "desktop/*.deb, desktop/*.AppImage, desktop/*.msi, desktop/*-setup.exe, desktop/grammaria-*.zip, desktop/grammaria.cdx.json"
 
       # Manifeste de mise à jour de l'application de bureau. Les applications
       # installées le lisent sur la dernière release stable
@@ -239,7 +294,7 @@ jobs:
             | Linux : Ubuntu, Debian, Mint | `amd64.deb` |
             | Autre Linux | `amd64.AppImage` |
 
-            Les autres fichiers servent aux services informatiques (`.msi`), aux vérifications et aux mises à jour (`.sig`, `latest.json`, `SHA256SUMS`), à l'inventaire des composants (`grammaria.cdx.json`, SBOM CycloneDX) et à l'installation sur un serveur (`install.sh`). Provenance d'un paquet : `gh attestation verify <fichier> -R ${{ github.repository }}`.
+            Les autres fichiers servent aux services informatiques (`.msi`), aux vérifications et aux mises à jour (`.sig`, `latest.json`, `SHA256SUMS`), à l'inventaire des composants (`grammaria.cdx.json`, SBOM CycloneDX), à l'extension de navigateur (`grammaria-firefox-*.xpi`, `grammaria-chromium-*.zip`) et à l'installation sur un serveur (`install.sh`). Provenance d'un paquet : `gh attestation verify <fichier> -R ${{ github.repository }}`.
 
             Déjà installé ? L'application propose la mise à jour d'elle-même.
           generate_release_notes: true
