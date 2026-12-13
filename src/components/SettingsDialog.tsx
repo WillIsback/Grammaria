@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { AppUpdate } from "../hooks/useAppUpdate";
 import type { ServerSettings } from "../services/settings";
+import type { CorrectionSettings } from "../types";
 import { getCurrentModel, subscribeToModelChange } from "../utils/models";
 import { CloseButton } from "./Icon";
 import { LlmSettings } from "./LlmSettings";
 import { ModelSelector } from "./ModelSelector";
+import { ReglagesApprentissage, ReglagesCorrections } from "./ReglagesCorrection";
 import { UpdateSettings } from "./UpdateSettings";
 
 /** Rubriques du menu Paramètres. « Mises à jour » n'existe que dans l'application de bureau. */
-type Section = "ia" | "mises-a-jour";
+type Section = "ia" | "corrections" | "apprentissage" | "mises-a-jour";
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "ia", label: "IA" },
+  { id: "corrections", label: "Corrections" },
+  { id: "apprentissage", label: "Apprentissage" },
   { id: "mises-a-jour", label: "Mises à jour" },
 ];
 
@@ -25,12 +29,16 @@ interface Props {
   modelsReloadKey: number;
   /** Mise à jour de l'application de bureau ; absent ou null dans un navigateur. */
   appUpdate?: AppUpdate | null;
+  /** Réglages de correction : rubriques Corrections et Apprentissage. */
+  settings: CorrectionSettings;
+  setSettings: (settings: CorrectionSettings) => void;
 }
 
 /**
  * Menu Paramètres, ouvert depuis l'en-tête. La rubrique IA regroupe le
- * serveur du modèle (application de bureau) et le choix du modèle ; la barre
- * latérale ne garde que les réglages de correction.
+ * serveur du modèle (application de bureau) et le choix du modèle ; Corrections
+ * et Apprentissage, les cases des réglages de correction. La barre latérale ne
+ * garde que le mode de correction et le journal.
  */
 export function SettingsDialog({
   open,
@@ -39,6 +47,8 @@ export function SettingsDialog({
   onServerSettingsSaved,
   modelsReloadKey,
   appUpdate = null,
+  settings,
+  setSettings,
 }: Props) {
   const [section, setSection] = useState<Section>("ia");
   const sections = SECTIONS.filter(({ id }) => id !== "mises-a-jour" || appUpdate !== null);
@@ -119,6 +129,16 @@ export function SettingsDialog({
                   reloadKey={modelsReloadKey}
                   awaitingTarget={serverSettings?.editable === true && !serverSettings.configured}
                 />
+              </section>
+            )}
+            {section === "corrections" && (
+              <section aria-label="Corrections">
+                <ReglagesCorrections settings={settings} setSettings={setSettings} />
+              </section>
+            )}
+            {section === "apprentissage" && (
+              <section aria-label="Apprentissage">
+                <ReglagesApprentissage settings={settings} setSettings={setSettings} />
               </section>
             )}
             {section === "mises-a-jour" && appUpdate && <UpdateSettings update={appUpdate} />}
