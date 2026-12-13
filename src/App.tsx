@@ -133,10 +133,13 @@ function App() {
   // Sur mobile, un seul panneau est visible : afficher le résultat dès le
   // lancement, pour que le texte et le bouton Copier apparaissent sans
   // toucher l'onglet « Résultat ».
-  const startCorrection = useCallback(() => {
-    if (textContent.trim()) setActivePane("output");
-    void handleCorrect();
-  }, [textContent, handleCorrect]);
+  const startCorrection = useCallback(
+    (event?: { shiftKey?: boolean }) => {
+      if (textContent.trim()) setActivePane("output");
+      void handleCorrect(event);
+    },
+    [textContent, handleCorrect],
+  );
 
   useEffect(() => {
     window.document.documentElement.classList.toggle("dark", theme === "dark");
@@ -316,7 +319,7 @@ function App() {
             </div>
             <button
               type="button"
-              onClick={handleCorrect}
+              onClick={() => handleCorrect()}
               className="shrink-0 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-medium transition-all duration-200 active:scale-[0.98]"
             >
               Réessayer

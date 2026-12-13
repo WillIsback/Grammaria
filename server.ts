@@ -58,6 +58,20 @@ const llmClient = new OpenAI({
   apiKey: config.llmApiKey || "unused",
 });
 
+/** Routes coûteuses (appel au modèle, écriture au journal), limitées par adresse IP (#124). */
+const ROUTES_LIMITEES = new Set(["/v1/chat/completions", "/api/analyze"]);
+const appelsParIp = new Map<string, { debut: number; n: number }>();
+function tropDAppels(ip: string, now = Date.now()): boolean {
+  if (config.limiteParMinute <= 0) return false;
+  const fenetre = appelsParIp.get(ip);
+  if (!fenetre || now - fenetre.debut >= 60_000) {
+    if (appelsParIp.size > 10_000) appelsParIp.clear();
+    appelsParIp.set(ip, { debut: now, n: 1 });
+    return false;
+  }
+  return ++fenetre.n > config.limiteParMinute;
+}
+
 type LlmChunk = {
   choices?: Array<{
     delta?: { content?: string; reasoning_content?: string; reasoning?: string };
@@ -142,6 +156,18 @@ Bun.serve({
     // with an HTTP 500 and then crashed the process via the SSE keepalive.
     // Disable the idle timeout for this streaming route only.
     if (path === "/v1/chat/completions" && req.method === "POST") server.timeout(req, 0);
+    if (
+      req.method === "POST" &&
+      ROUTES_LIMITEES.has(path) &&
+      tropDAppels(server.requestIP(req)?.address ?? "")
+    ) {
+      return new Response(
+        JSON.stringify({
+          error: "Trop de corrections en peu de temps : réessayez dans une minute.",
+        }),
+        { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "60" } },
+      );
+    }
 
     // === API (/api/*, /v1/*) : api/handler.ts ===
     const apiResponse = await gestionnaireApi(req);
