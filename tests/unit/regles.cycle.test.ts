@@ -90,7 +90,9 @@ describe("fautes qui entrent dans le cycle", () => {
 
   it("écarte le style, la typographie et la détection générique des fautes de frappe", () => {
     expect(entreDansLeCycle({ ruleKey: "STYLE_X", counted: false })).toBe(false);
-    expect(entreDansLeCycle({ ruleKey: "FR_SPELLING_RULE", counted: true })).toBe(false);
+    for (const ruleKey of ["ORTHOGRAPHE", "MAJUSCULES", "AUTRE"]) {
+      expect(entreDansLeCycle({ ruleKey, counted: true }), ruleKey).toBe(false);
+    }
   });
 });
 

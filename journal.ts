@@ -26,9 +26,11 @@ import {
   type Suivi,
 } from "./journal.rules.etats.ts";
 import {
-  fusionnerEtatsParMot,
+  fusionnerEtats,
   motifParMot,
+  planifierNotions,
   planifierRejeu,
+  REQUETES_NOTIONS,
   REQUETES_REJEU,
   requeteEtatsParMot,
 } from "./journal.rules.migration.ts";
@@ -41,7 +43,7 @@ import {
   RuleStore,
   vueReglesLues,
 } from "./journal.rules.ts";
-import { type Analysis, REGLES_PAR_MOT } from "./src/analysis/analyze.ts";
+import { type Analysis, REGLES_PAR_MOT, regleParMot } from "./src/analysis/analyze.ts";
 import type { BadgeAnnonce } from "./src/analysis/badges/vue.ts";
 import {
   calculerProgression,
@@ -74,7 +76,7 @@ import type { WeekSummary } from "./src/types.ts";
  * v0.2.0, 1 avec le cycle de vie des règles, 2 avec les badges, 3 sans aucun
  * texte de l'utilisateur (ni phrase, ni mot, ni correction, ni message).
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /**
  * Journal créé par une version plus récente de Grammaria (`user_version` au-delà
@@ -266,6 +268,9 @@ export class Journal {
 
     // Avant le rejeu de l'état des règles (v0) : il lit les clés normalisées.
     if (version < 3) await this.effacerTextes();
+    // Version 4 (#87) : les clés de règle passent à leur notion, historique conservé.
+    if (version < 4)
+      await this.driver.batch(planifierNotions(await this.driver.readMany(REQUETES_NOTIONS)));
     const lignes = await this.driver.readMany([...REQUETES_REJEU, ...REQUETES_BADGES]);
     const statements: Statement[] = [];
     let evenements: PlanSuivi["evenements"] = [];
@@ -315,7 +320,7 @@ export class Journal {
         });
       }
     }
-    statements.push(...fusionnerEtatsParMot(etats));
+    statements.push(...fusionnerEtats(etats, regleParMot));
     await this.driver.batch(statements);
   }
 

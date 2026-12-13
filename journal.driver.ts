@@ -120,7 +120,7 @@ export function resoudreParametre(
  * `journal.ts` et à `USER_VERSION_MAX` du pilote Rust (`src-tauri/src/db.rs`) ;
  * un test de chaque côté vérifie l'égalité.
  */
-export const USER_VERSION_MAX = 3;
+export const USER_VERSION_MAX = 4;
 
 /**
  * Seules instructions `DROP` et `ALTER` qu'un lot accepte, comparées au

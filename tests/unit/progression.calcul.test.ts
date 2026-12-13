@@ -210,16 +210,16 @@ describe("progression — règles", () => {
       faute(jour(0), "PAIRE:a/à"),
       faute(jour(-1), "PAIRE:a/à"),
       faute(jour(-2), "LT_RULE"),
-      faute(jour(-3), "FR_SPELLING_RULE"),
-      faute(jour(-4), "FR_SPELLING_RULE"),
-      faute(jour(-5), "FR_SPELLING_RULE"),
+      faute(jour(-3), "ORTHOGRAPHE"),
+      faute(jour(-4), "ORTHOGRAPHE"),
+      faute(jour(-5), "ORTHOGRAPHE"),
       faute(jour(-6), "SANS_LIBELLE", null),
     ];
     const frequentes = reglesFrequentes(faults, [regle("PAIRE:a/à", "signalee")]);
     expect(frequentes).toEqual([
       // Les fautes de frappe : un libellé clair, jamais d'état (hors du cycle).
       {
-        ruleKey: "FR_SPELLING_RULE",
+        ruleKey: "ORTHOGRAPHE",
         label: "Fautes de frappe",
         categoryName: "Grammaire",
         count: 3,

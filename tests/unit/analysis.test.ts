@@ -189,43 +189,37 @@ describe("isCounted", () => {
 });
 
 describe("regleDuMoteur", () => {
-  it("garde l'identifiant et la description fixes d'une règle", () => {
-    expect(
-      regleDuMoteur({ id: "NOUS_SOMMES", description: "nous somme->sommes", category: undefined }),
-    ).toEqual({ ruleKey: "NOUS_SOMMES", label: "nous somme->sommes" });
-    // Sans description : la catégorie, puis l'identifiant.
-    expect(regleDuMoteur({ id: "X", category: { id: "GRAMMAR", name: "Grammaire" } })).toEqual({
-      ruleKey: "X",
-      label: "Grammaire",
+  it("journalise la notion de la règle, sous le libellé de la notion (#86)", () => {
+    expect(regleDuMoteur({ id: "NOUS_VERBE", description: "nous somme->sommes" })).toEqual({
+      ruleKey: "VERBE_CONJUGUE",
+      label: "Verbe conjugué attendu",
     });
-    expect(regleDuMoteur({ id: "X" })).toEqual({ ruleKey: "X", label: "X" });
+    // Règle inconnue de la table : sa catégorie, sinon « Autre ».
+    expect(regleDuMoteur({ id: "X", category: { id: "CAT_PLEONASMES", name: "P" } })).toEqual({
+      ruleKey: "PLEONASMES",
+      label: "Pléonasmes",
+    });
+    expect(regleDuMoteur({ id: "X" })).toEqual({ ruleKey: "AUTRE", label: "Autre" });
   });
 
-  it("neutralise un identifiant forgé et borne le libellé (issue #41)", () => {
+  it("neutralise un identifiant ou une catégorie forgés (issue #41)", () => {
     const phrase = "SECRET: rendez-vous 14h chez Alice ".repeat(10);
-    // Identifiant non conforme (porte du texte) : clé et libellé neutres.
     expect(regleDuMoteur({ id: phrase, description: phrase })).toEqual({
       ruleKey: "AUTRE",
       label: "Autre",
     });
-    // Identifiant conforme mais description géante : libellé borné à 120, nettoyé.
-    const r = regleDuMoteur({ id: "ACCORD_SUJET_VERBE", description: phrase });
-    expect(r.ruleKey).toBe("ACCORD_SUJET_VERBE");
-    expect(r.label.length).toBeLessThanOrEqual(120);
-    // Les caractères de contrôle sont retirés.
-    expect(regleDuMoteur({ id: "X", description: "a\u0000b\u0007c" }).label).toBe("abc");
+    // Le libellé vient de la table, jamais de la description reçue.
+    expect(regleDuMoteur({ id: "ACCORD_SUJET_VERBE", description: phrase }).label).toBe(
+      "Accord sujet-verbe",
+    );
+    expect(regleDuMoteur({ id: "X", category: { id: phrase, name: phrase } }).ruleKey).toBe(
+      "AUTRE",
+    );
   });
 
-  it("ramène une règle par mot à sa règle d'origine, sans le mot", () => {
-    expect(
-      regleDuMoteur({ id: "FR_SIMPLE_REPLACE_SIMPLE_JAI", description: "Mot incorrect : jai" }),
-    ).toEqual({ ruleKey: "FR_SIMPLE_REPLACE_SIMPLE", label: "Mot incorrect" });
-    expect(
-      regleDuMoteur({
-        id: "FR_COMPOUNDS_PILE_POIL",
-        description: "Mots avec trait d’union : pile poil",
-      }),
-    ).toEqual({ ruleKey: "FR_COMPOUNDS", label: "Mots avec trait d’union" });
+  it("ramène une règle par mot à sa notion, sans le mot", () => {
+    expect(regleDuMoteur({ id: "FR_SIMPLE_REPLACE_SIMPLE_JAI" }).ruleKey).toBe("ORTHOGRAPHE");
+    expect(regleDuMoteur({ id: "FR_COMPOUNDS_PILE_POIL" }).ruleKey).toBe("TRAITS_UNION");
   });
 });
 
@@ -238,7 +232,7 @@ describe("analyze", () => {
 
     expect(result.corrections).toHaveLength(1);
     expect(result.corrections[0].faults[0]).toMatchObject({
-      ruleKey: "ACCORD_NOMBRE",
+      ruleKey: "ACCORDS_PARTICULIERS",
       source: "lt",
       counted: true,
     });
@@ -373,9 +367,9 @@ describe("analyze — accords et passages fusionnés", () => {
   it("une détection LanguageTool l'emporte sur l'accord déduit", () => {
     const original = "Les enfants était là.";
     const result = analyze(original, "Les enfants étaient là.", [
-      match(original, "était", { id: "ACCORD_SV" }),
+      match(original, "était", { id: "ACCORD_SUJET_VERBE" }),
     ]);
-    expect(result.corrections[0].faults.map((f) => f.ruleKey)).toEqual(["ACCORD_SV"]);
+    expect(result.corrections[0].faults.map((f) => f.ruleKey)).toEqual(["ACCORD_SUJET_VERBE"]);
   });
 
   it("une confusion à fiche l'emporte sur l'accord", () => {

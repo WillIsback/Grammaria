@@ -74,18 +74,16 @@ export const SEUILS = {
   choixContexteMax: 60,
 } as const;
 
-/** Règle LanguageTool des fautes de frappe (mots mal orthographiés). */
-export const REGLE_ORTHOGRAPHE = "FR_SPELLING_RULE";
+/** Notion des fautes de frappe (mots mal orthographiés, #86). */
+export const REGLE_ORTHOGRAPHE = "ORTHOGRAPHE";
 
 /**
- * Règles tenues hors du cycle de vie, bien que comptées dans la note.
- *
- * `REGLE_ORTHOGRAPHE` (`FR_SPELLING_RULE`) est la détection générique « faute de frappe » du
- * correcteur grammatical : elle regroupe tous les mots mal orthographiés. Ce
- * n'est pas une règle que l'on peut acquérir, et elle occuperait en permanence
- * l'une des places de règle « travaillée ».
+ * Notions tenues hors du cycle de vie, bien que comptées dans la note : les
+ * fautes de frappe, les majuscules et « Autre » (décision du 13/12/2026). Ce ne
+ * sont pas des règles que l'on peut acquérir, et elles occuperaient en
+ * permanence une place de règle « travaillée ».
  */
-export const REGLES_HORS_CYCLE: readonly string[] = [REGLE_ORTHOGRAPHE];
+export const REGLES_HORS_CYCLE: readonly string[] = [REGLE_ORTHOGRAPHE, "MAJUSCULES", "AUTRE"];
 
 /** Forme des seuils ; les tests et les simulations peuvent en fournir d'autres valeurs. */
 export type Seuils = { readonly [K in keyof typeof SEUILS]: number };

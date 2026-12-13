@@ -75,8 +75,8 @@ describe("choisirTendance — la progression avant la note (issue #63)", () => {
   });
 
   it("ignore le groupe de comparaison (fautes de frappe)", () => {
-    const m = mesure([], [regle({ ruleKey: "FR_SPELLING_RULE", groupe: "comparaison" })]);
-    expect(choisirTendance(m, ["FR_SPELLING_RULE"])).toBeNull();
+    const m = mesure([], [regle({ ruleKey: "ORTHOGRAPHE", groupe: "comparaison" })]);
+    expect(choisirTendance(m, ["ORTHOGRAPHE"])).toBeNull();
   });
 
   it("entre plusieurs règles du texte, retient la plus forte baisse", () => {
