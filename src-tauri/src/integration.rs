@@ -225,11 +225,17 @@ fn lire_raccourci(texte: &str) -> Result<Shortcut, String> {
 fn capturer(app: &AppHandle) {
     let etat = app.state::<Integration>();
     let autorisees = etat.reglages().applications;
-    let capture = match applications::premier_plan() {
-        Some(id) if applications::autorisee(&id, &autorisees) => copier_selection(app),
-        id => Capture {
+    let id = applications::premier_plan().unwrap_or_default();
+    // Sans correspondance directe, l'application installée qui porte cet alias (#188).
+    let reconnue = (!applications::autorisee(&id, &autorisees))
+        .then(|| applications::reconnaitre(&id))
+        .flatten();
+    let capture = match &reconnue {
+        None if applications::autorisee(&id, &autorisees) => copier_selection(app),
+        Some(a) if applications::autorisee(&a.id, &autorisees) => copier_selection(app),
+        _ => Capture {
             selection: Selection::Refusee {
-                application: id.map(|id| applications::nom(&id)).unwrap_or_default(),
+                application: reconnue.map_or(id, |a| a.nom),
             },
             origine: None,
         },
