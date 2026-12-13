@@ -23,6 +23,7 @@ mod autotest;
 mod correcteur;
 mod db;
 mod export;
+mod integration;
 mod llm;
 mod logs;
 mod store;
@@ -40,6 +41,11 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        // Démarrage avec la session (#159), en arrière-plan : géré par Rust seul.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![integration::ARG_ARRIERE_PLAN]),
+        ))
         // Le plugin ne sert qu'à ouvrir la page de téléchargement depuis Rust.
         // Son script de page, qui intercepte les liens `target="_blank"` pour
         // les ouvrir par une commande que l'interface n'a pas le droit
@@ -75,6 +81,8 @@ pub fn run() {
             correcteur::correcteur_prechauffer,
             correcteur::correcteur_controler,
             export::export_beta_enregistrer,
+            integration::integration_reglages,
+            integration::integration_enregistrer,
             // Inertes sans GRAMMARIA_AUTOTEST_OUT (voir autotest.rs).
             autotest::autotest_config,
             autotest::autotest_terminer,
@@ -135,6 +143,7 @@ pub fn run() {
                 );
             }
             app.manage(store);
+            app.manage(integration::Integration::new(&data_dir));
             app.manage(llm::Llm::new()?);
             // Correcteur grammatical : données dans les ressources de l'application,
             // chargées à la première demande de la page (préchauffage).
@@ -190,9 +199,14 @@ pub fn run() {
                     // Stockage de la WebView (localStorage, cache) isolé lui aussi.
                     .data_directory(data_dir.join("webview"));
             }
+            if integration::lance_en_arriere_plan(app.handle()) {
+                fenetre = fenetre.visible(false);
+            }
             fenetre.build()?;
+            integration::installer(app.handle())?;
             Ok(())
         })
+        .on_window_event(integration::sur_evenement_fenetre)
         .build(tauri::generate_context!())
         .expect("impossible de démarrer Grammaria")
         .run(|_app, event| {
@@ -306,7 +320,7 @@ mod tests {
             .collect();
         declared.sort_unstable();
         assert_eq!(declared, commandes_enregistrees());
-        assert_eq!(declared.len(), 20);
+        assert_eq!(declared.len(), 22);
     }
 
     fn json(text: &str) -> Value {
@@ -342,7 +356,7 @@ mod tests {
             .collect();
         attendues.sort_unstable();
         assert_eq!(permissions, attendues);
-        assert_eq!(permissions.len(), 17);
+        assert_eq!(permissions.len(), 19);
     }
 
     /// Une seule capability, déclarée explicitement : un fichier ajouté au

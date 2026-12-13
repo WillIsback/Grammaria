@@ -20,7 +20,9 @@ serde = { version = "1", features = ["derive"] }
 # Requis par tauri::generate_context! dès que tauri.conf.json configure un plugin ;
 # sert aussi aux commandes (JSON du journal, des réglages et du modèle).
 serde_json = { version = "1", features = ["raw_value"] }
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
+# Intégration aux applications (#158) : démarrage avec la session.
+tauri-plugin-autostart = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"

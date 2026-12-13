@@ -21,6 +21,8 @@
     "allow-log-page",
     "allow-correcteur-prechauffer",
     "allow-correcteur-controler",
-    "allow-export-beta-enregistrer"
+    "allow-export-beta-enregistrer",
+    "allow-integration-reglages",
+    "allow-integration-enregistrer"
   ]
 }
