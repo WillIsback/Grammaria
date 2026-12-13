@@ -3,7 +3,8 @@ import { Icon } from "./Icon";
 interface Props {
   text: string;
   onChange: (text: string) => void;
-  onCorrect: () => void;
+  /** Maj+clic : corriger à nouveau un texte déjà corrigé (sans le cache). */
+  onCorrect: (event?: { shiftKey?: boolean }) => void;
   isLoading: boolean;
   /** Bouton « Corriger » dans l'en-tête (écrans larges) plutôt que sous la zone de texte. */
   actionsInHeader?: boolean;
@@ -15,7 +16,8 @@ export function Editor({ text, onChange, onCorrect, isLoading, actionsInHeader =
   const correctButton = (
     <button
       type="button"
-      onClick={onCorrect}
+      onClick={(e) => onCorrect({ shiftKey: e.shiftKey })}
+      title="Maj+clic : corriger à nouveau"
       disabled={isLoading || !text.trim()}
       className={`group relative px-6 py-2.5 rounded-xl text-sm font-semibold
       transition-all duration-200

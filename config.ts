@@ -16,6 +16,10 @@ export const config = {
   llmModelName: process.env.LLM_MODEL_NAME ?? "",
   llmDisableThinking: process.env.LLM_DISABLE_THINKING !== "false",
   corsOrigins: (process.env.CORS_ORIGIN ?? "").split(",").filter(Boolean),
+  /** Mode turbo (#123) : durée d'un « jour » des seuils, en minutes ; absent : jours réels. */
+  turboMinutes: Number(process.env.GRAMMARIA_TURBO_MINUTES ?? 0),
+  /** Corrections et analyses par minute et par adresse IP (#124) ; 0 : sans limite. */
+  limiteParMinute: Number(process.env.GRAMMARIA_LIMITE_PAR_MINUTE ?? 30),
   otelEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "",
   llmTopK: Number(process.env.LLM_TOP_K ?? -1),
   journalPath: process.env.JOURNAL_PATH ?? "./data/grammaria.db",

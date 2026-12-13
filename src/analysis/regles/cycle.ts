@@ -8,7 +8,7 @@
  * et les écrans de synthèse peuvent rejouer la même logique.
  */
 import { detecteEmplois } from "./emplois";
-import { JOUR_MS, REGLES_HORS_CYCLE, SEUILS, type Seuils } from "./seuils";
+import { estTurbo, jourMs, REGLES_HORS_CYCLE, SEUILS, type Seuils } from "./seuils";
 
 export const ETATS_CYCLE = ["observee", "signalee", "travaillee", "acquise"] as const;
 export type EtatCycle = (typeof ETATS_CYCLE)[number];
@@ -99,6 +99,7 @@ export function entreDansLeCycle(fault: { ruleKey: string; counted: boolean }): 
 
 /** Jour calendaire local, pour « une sollicitation par jour » et les jours d'usage. */
 export function jourLocal(timestamp: number): string {
+  if (estTurbo()) return `t${Math.floor(timestamp / jourMs())}`;
   const d = new Date(timestamp);
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
@@ -184,7 +185,7 @@ export function appliquerEvenement(
     next.lastFaultAt = now;
 
     if (next.state === "observee") {
-      const debut = now - seuils.signalementFenetreJours * JOUR_MS;
+      const debut = now - seuils.signalementFenetreJours * jourMs();
       const recentes =
         (context.previousFaultTimes ?? []).filter((t) => t > debut && t <= now).length +
         event.count;
@@ -212,7 +213,7 @@ export function appliquerEvenement(
   switch (event.type) {
     case "usage": {
       if (state.state !== "signalee" && state.state !== "travaillee") break;
-      if (now - state.lastFaultAt < seuils.acquisitionJoursSansFaute * JOUR_MS) break;
+      if (now - state.lastFaultAt < seuils.acquisitionJoursSansFaute * jourMs()) break;
       // Une paire se mérite sur des emplois corrects, pas sur une absence de faute.
       const surEmplois = detecteEmplois(ruleKey) && context.correctUseTimes !== undefined;
       const dates = surEmplois ? context.correctUseTimes : context.textTimesSinceLastFault;

@@ -1,5 +1,6 @@
 import type React from "react";
 import { useState } from "react";
+import { isDesktopApp } from "../services/appUpdate";
 import { purgeJournal } from "../services/journal";
 import type { CorrectionMode, CorrectionSettings } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -220,6 +221,27 @@ export function Sidebar({ settings, setSettings, open, onClose, onPurged, hidden
               </span>
             </span>
           </label>
+          {isDesktopApp() && (
+            <label
+              className="flex items-start gap-2.5 px-3 py-2 rounded-xl cursor-pointer
+                hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+            >
+              <input
+                type="checkbox"
+                checked={settings.turbo === true}
+                onChange={(e) => handleSettingChange("turbo", e.target.checked)}
+                className="peer sr-only"
+              />
+              {checkbox(settings.turbo === true)}
+              <span className="text-sm text-gray-700 dark:text-gray-300">
+                Mode turbo
+                <span className="block text-xs text-gray-500 dark:text-gray-400">
+                  Démonstration : un jour d'apprentissage dure une minute. Fausse la Progression ;
+                  effacez le journal ensuite. L'export de la bêta est bloqué.
+                </span>
+              </span>
+            </label>
+          )}
         </div>
 
         <div className="mt-5 pt-5 border-t border-gray-200/70 dark:border-gray-800/70">

@@ -378,3 +378,38 @@ describe("/v1/* (serveur du modèle)", () => {
     }
   });
 });
+
+describe("Limite de débit du serveur web (#124)", () => {
+  it("au-delà de GRAMMARIA_LIMITE_PAR_MINUTE, la correction et l'analyse répondent 429", async () => {
+    const limite = await lancerServeur({ env: { ...ENV_LLM, GRAMMARIA_LIMITE_PAR_MINUTE: "2" } });
+    try {
+      const statuts: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        statuts.push((await appel("/api/analyze", json("POST", "{"), limite)).status);
+      }
+      expect(statuts).toEqual([400, 400, 429]);
+      const refus = await appel("/v1/chat/completions", json("POST", "{"), limite);
+      await attendJson(refus, 429, {
+        error: "Trop de corrections en peu de temps : réessayez dans une minute.",
+      });
+      // Les lectures ne sont pas limitées.
+      expect((await appel("/api/journal", undefined, limite)).status).toBe(200);
+    } finally {
+      limite.arreter();
+    }
+  });
+});
+
+describe("Mode turbo du serveur (#123)", () => {
+  it("GRAMMARIA_TURBO_MINUTES : l'export de la bêta est refusé (409)", async () => {
+    const turbo = await lancerServeur({ env: { ...ENV_LLM, GRAMMARIA_TURBO_MINUTES: "1" } });
+    try {
+      await attendJson(await appel("/api/progress/export", undefined, turbo), 409, {
+        error: "Export indisponible en mode turbo.",
+      });
+      expect((await appel("/api/progress/export")).status).toBe(200);
+    } finally {
+      turbo.arreter();
+    }
+  });
+});

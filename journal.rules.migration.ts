@@ -1,7 +1,7 @@
 import { type Query, type Statement } from "./journal.driver.ts";
 import { apres } from "./src/analysis/nombres.ts";
 import { entreDansLeCycle, type RuleState } from "./src/analysis/regles/cycle.ts";
-import { JOUR_MS, SEUILS } from "./src/analysis/regles/seuils.ts";
+import { jourMs, SEUILS } from "./src/analysis/regles/seuils.ts";
 import { REGLES_PAR_MOT, regleParMot } from "./src/analysis/analyze.ts";
 import {
   ajouter,
@@ -71,7 +71,7 @@ export function planifierRejeu(lignes: unknown[][]): {
       const liste = parRegle.get(ruleKey) ?? [];
       const dates = datesParRegle.get(ruleKey) ?? [];
       const previous: number[] = [];
-      const debut = text.at - SEUILS.signalementFenetreJours * JOUR_MS;
+      const debut = text.at - SEUILS.signalementFenetreJours * jourMs();
       for (let i = apres(dates, debut); i < liste.length && liste[i].at <= text.at; i++) {
         if (liste[i].textId < text.id) previous.push(liste[i].at);
       }
