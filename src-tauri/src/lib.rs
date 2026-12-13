@@ -27,6 +27,7 @@ mod export;
 mod integration;
 mod llm;
 mod logs;
+mod natif;
 mod store;
 mod strategies;
 mod trousseau;
@@ -34,6 +35,10 @@ mod update;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Lancée par un navigateur comme hôte natif (#163) : relais seulement.
+    if natif::mode_hote(&std::env::args().collect::<Vec<_>>()) {
+        return natif::hote().unwrap_or_default();
+    }
     tauri::Builder::default()
         // Un second lancement remet la fenêtre existante au premier plan.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -192,6 +197,9 @@ pub fn run() {
                     .initialization_script(autotest::SCRIPT_INITIALISATION)
                     // Stockage de la WebView (localStorage, cache) isolé lui aussi.
                     .data_directory(data_dir.join("webview"));
+            } else {
+                // Extensions de navigateur (#163) : jamais pendant l'autotest.
+                natif::demarrer(app.handle(), &data_dir);
             }
             if integration::lance_en_arriere_plan(app.handle()) {
                 fenetre = fenetre.visible(false);

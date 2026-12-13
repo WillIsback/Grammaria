@@ -27,9 +27,10 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, S
 
 use crate::applications::{self, Application};
 use crate::logs;
+use crate::natif::{self, Motif, Reponse, Requete};
 use crate::strategies::Strategies;
 use bulle::{bulle_seulement, echap, terminer, HAUTEUR_BULLE, LARGEUR_BULLE};
-use capture::{capturer, Capture};
+use capture::{capturer, Capture, Source};
 
 mod bulle; // Fenêtre de la bulle (#161).
 mod capture; // Copie de la sélection et presse-papiers (#160).
@@ -225,6 +226,28 @@ fn creer_icone(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Demande d'une extension (#163) : bulle près du champ si l'application est
+/// autorisée ; `annule` si elle est fermée sans texte accepté.
+pub fn depuis_extension(app: &AppHandle, requete: Requete) -> Reponse {
+    let Requete::Corriger {
+        texte,
+        rect,
+        application,
+    } = requete;
+    let autorisees = app.state::<Integration>().reglages().applications;
+    if let Err(refus) = natif::verifier(&application, &autorisees) {
+        return refus;
+    } else if texte.trim().is_empty() {
+        return Reponse::refus(Motif::Vide);
+    }
+    let (canal, reception) = std::sync::mpsc::channel();
+    let (selection, source) = (Selection::Texte { texte }, Source::Extension(canal));
+    let point = rect.map(|r| (r.x, r.y + r.hauteur));
+    capture::ouvrir(app, Capture { selection, source }, point);
+    let accepte = reception.recv().ok().flatten();
+    accepte.map_or(Reponse::Annule, |texte| Reponse::Remplacer { texte })
+}
+
 /// Réglages d'intégration, pour la rubrique Applications des Paramètres.
 #[tauri::command]
 pub fn integration_reglages(etat: State<'_, Integration>) -> Reglages {
@@ -341,6 +364,7 @@ mod tests {
             include_str!("mod.rs"),
             include_str!("capture.rs"),
             include_str!("bulle.rs"),
+            include_str!("../natif.rs"),
         ]
         .concat();
         for ligne in source.lines().filter(|l| l.contains("logs::ecrire")) {

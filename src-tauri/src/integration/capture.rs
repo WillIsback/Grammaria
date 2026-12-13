@@ -12,8 +12,14 @@ use crate::logs;
 
 pub(super) struct Capture {
     pub(super) selection: Selection,
-    /// Presse-papiers d'avant la copie, rendu à la fin (texte seulement).
-    pub(super) origine: Option<String>,
+    pub(super) source: Source,
+}
+
+/// Où va le texte accepté : presse-papiers d'avant la copie, rendu à la fin
+/// (texte seulement), ou canal d'une extension de navigateur (#163).
+pub(super) enum Source {
+    PressePapiers(Option<String>),
+    Extension(std::sync::mpsc::Sender<Option<String>>),
 }
 
 /// Raccourci pressé : copie la sélection si l'application est autorisée, puis ouvre la bulle.
@@ -26,11 +32,17 @@ pub(super) fn capturer(app: &AppHandle) {
             selection: Selection::Refusee {
                 application: id.map(|id| applications::nom(&id)).unwrap_or_default(),
             },
-            origine: None,
+            source: Source::PressePapiers(None),
         },
     };
+    ouvrir(app, capture, None);
+}
+
+/// Bulle près du curseur, ou de `point` (champ d'une extension, pixels physiques).
+pub(super) fn ouvrir(app: &AppHandle, capture: Capture, point: Option<(f64, f64)>) {
+    let etat = app.state::<Integration>();
     *etat.capture.lock().unwrap_or_else(|e| e.into_inner()) = Some(capture);
-    if let Err(erreur) = ouvrir_bulle(app) {
+    if let Err(erreur) = ouvrir_bulle(app, point) {
         logs::ecrire(
             logs::Niveau::Erreur,
             "intégration",
@@ -57,7 +69,7 @@ fn copier_selection(app: &AppHandle) -> Capture {
             if !copie.trim().is_empty() {
                 return Capture {
                     selection: Selection::Texte { texte: copie },
-                    origine,
+                    source: Source::PressePapiers(origine),
                 };
             }
         }
@@ -65,7 +77,7 @@ fn copier_selection(app: &AppHandle) -> Capture {
     rendre_presse_papiers(app, origine);
     Capture {
         selection: Selection::Vide,
-        origine: None,
+        source: Source::PressePapiers(None),
     }
 }
 

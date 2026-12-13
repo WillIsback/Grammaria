@@ -3,5 +3,5 @@
   "description": "Grammaria, correcteur de français",
   "path": "..\\grammaria.exe",
   "type": "stdio",
-  "allowed_origins": ["chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"]
+  "allowed_origins": ["chrome-extension://mcmhamknihgbnlmkendjdfplbnbjpneg/"]
 }
