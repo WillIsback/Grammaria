@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stratégies de Grammaria (#101). Valeurs lues dans Software\Policies\Grammaria,
+     HKLM puis HKCU (src-tauri/src/strategies.rs). Copier ce fichier dans
+     C:\Windows\PolicyDefinitions (ou le magasin central) et fr-FR\grammaria.adml
+     dans le sous-dossier fr-FR. -->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="grammaria" namespace="WillIsback.Policies.Grammaria" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_Grammaria_0_11" displayName="$(string.SUPPORTED_Grammaria_0_11)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="Grammaria" displayName="$(string.Grammaria)" />
+  </categories>
+  <policies>
+    <policy name="ApplicationsAutorisees" class="Both" displayName="$(string.ApplicationsAutorisees)" explainText="$(string.ApplicationsAutorisees_Aide)" presentation="$(presentation.ApplicationsAutorisees)" key="Software\Policies\Grammaria">
+      <parentCategory ref="Grammaria" />
+      <supportedOn ref="SUPPORTED_Grammaria_0_11" />
+      <elements>
+        <multiText id="ApplicationsAutorisees" valueName="ApplicationsAutorisees" />
+      </elements>
+    </policy>
+    <policy name="ApplicationsVerrouillees" class="Both" displayName="$(string.ApplicationsVerrouillees)" explainText="$(string.ApplicationsVerrouillees_Aide)" key="Software\Policies\Grammaria" valueName="ApplicationsVerrouillees">
+      <parentCategory ref="Grammaria" />
+      <supportedOn ref="SUPPORTED_Grammaria_0_11" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="MisesAJour" class="Both" displayName="$(string.MisesAJour)" explainText="$(string.MisesAJour_Aide)" key="Software\Policies\Grammaria" valueName="MisesAJour">
+      <parentCategory ref="Grammaria" />
+      <supportedOn ref="SUPPORTED_Grammaria_0_11" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="Beta" class="Both" displayName="$(string.Beta)" explainText="$(string.Beta_Aide)" key="Software\Policies\Grammaria" valueName="Beta">
+      <parentCategory ref="Grammaria" />
+      <supportedOn ref="SUPPORTED_Grammaria_0_11" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="ModeAssistant" class="Both" displayName="$(string.ModeAssistant)" explainText="$(string.ModeAssistant_Aide)" key="Software\Policies\Grammaria" valueName="ModeAssistant">
+      <parentCategory ref="Grammaria" />
+      <supportedOn ref="SUPPORTED_Grammaria_0_11" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="ModeleLLM" class="Both" displayName="$(string.ModeleLLM)" explainText="$(string.ModeleLLM_Aide)" presentation="$(presentation.ModeleLLM)" key="Software\Policies\Grammaria">
+      <parentCategory ref="Grammaria" />
+      <supportedOn ref="SUPPORTED_Grammaria_0_11" />
+      <elements>
+        <text id="ModeleLLMUrl" valueName="ModeleLLMUrl" required="true" />
+        <text id="ModeleLLMNom" valueName="ModeleLLMNom" />
+      </elements>
+    </policy>
+    <policy name="DemarrageSession" class="Both" displayName="$(string.DemarrageSession)" explainText="$(string.DemarrageSession_Aide)" key="Software\Policies\Grammaria" valueName="DemarrageSession">
+      <parentCategory ref="Grammaria" />
+      <supportedOn ref="SUPPORTED_Grammaria_0_11" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+  </policies>
+</policyDefinitions>

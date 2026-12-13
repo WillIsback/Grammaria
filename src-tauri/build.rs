@@ -23,6 +23,7 @@ fn main() {
             "correcteur_prechauffer",
             "correcteur_controler",
             "export_beta_enregistrer",
+            "strategies_lire",
             "integration_reglages",
             "integration_enregistrer",
             "integration_applications",

@@ -26,6 +26,7 @@ use tokio::sync::oneshot;
 
 use crate::logs;
 use crate::store::{endpoint, Store, Upstream};
+use crate::strategies::Strategies;
 
 /// Établissement de la connexion (TCP et TLS).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -551,8 +552,12 @@ impl SseParser {
 
 /// `GET /v1/models` du serveur des réglages (JSON tel quel).
 #[tauri::command]
-pub async fn llm_models(store: State<'_, Store>, llm: State<'_, Llm>) -> Result<Value, LlmError> {
-    let upstream = store.upstream();
+pub async fn llm_models(
+    store: State<'_, Store>,
+    strategies: State<'_, Strategies>,
+    llm: State<'_, Llm>,
+) -> Result<Value, LlmError> {
+    let upstream = strategies.relais(store.upstream()).map_err(LlmError::new)?;
     let cle = upstream.as_ref().map(|u| u.api_key.clone());
     llm.models(upstream)
         .await
@@ -616,12 +621,22 @@ fn message_sans_entree(message: &str) -> String {
 #[tauri::command]
 pub async fn llm_chat(
     store: State<'_, Store>,
+    strategies: State<'_, Strategies>,
     llm: State<'_, Llm>,
     request_id: u64,
-    body: Value,
+    mut body: Value,
     on_event: Channel<LlmEvent>,
 ) -> Result<(), String> {
-    let upstream = store.upstream();
+    // Point d'accès, modèle ou mode assistant imposés par l'organisation (#101).
+    let upstream = match strategies.relais(store.upstream()) {
+        Ok(upstream) => upstream,
+        Err(message) => {
+            return on_event
+                .send(LlmEvent::Error(LlmError::new(message)))
+                .map_err(|e| e.to_string())
+        }
+    };
+    strategies.imposer_modele(&mut body);
     let cle = upstream.as_ref().map(|u| u.api_key.clone());
     let last = llm
         .chat(request_id, upstream, body, |event| {

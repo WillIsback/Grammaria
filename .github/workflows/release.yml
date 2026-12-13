@@ -239,7 +239,7 @@ jobs:
             | Linux : Ubuntu, Debian, Mint | `amd64.deb` |
             | Autre Linux | `amd64.AppImage` |
 
-            Les autres fichiers servent aux services informatiques (`.msi`), aux vérifications et aux mises à jour (`.sig`, `latest.json`, `SHA256SUMS`), à l'inventaire des composants (`grammaria.cdx.json`, SBOM CycloneDX) et à l'installation sur un serveur (`install.sh`). Provenance d'un paquet : `gh attestation verify <fichier> -R ${{ github.repository }}`.
+            Les autres fichiers servent aux services informatiques (`.msi`, modèles de stratégie `grammaria.admx` et `grammaria.adml`, ce dernier à placer dans `fr-FR`), aux vérifications et aux mises à jour (`.sig`, `latest.json`, `SHA256SUMS`), à l'inventaire des composants (`grammaria.cdx.json`, SBOM CycloneDX) et à l'installation sur un serveur (`install.sh`). Provenance d'un paquet : `gh attestation verify <fichier> -R ${{ github.repository }}`.
 
             Déjà installé ? L'application propose la mise à jour d'elle-même.
           generate_release_notes: true
@@ -248,3 +248,5 @@ jobs:
           files: |
             install.sh
             desktop/*
+            admx/grammaria.admx
+            admx/fr-FR/grammaria.adml
