@@ -42,6 +42,7 @@ import type { CorrecteurBureau } from "./correcteur.ts";
 import { creerPiloteTauri } from "./journal.driver.tauri.ts";
 import type { Pont } from "./pont.ts";
 import { type ApiTauri, messageErreur } from "./tauri.ts";
+import { activerTemoins, temoinsActifs } from "../analysis/regles/temoins.ts";
 
 interface ConfigAutotest {
   /** Adresse du faux serveur du modèle. */
@@ -241,10 +242,13 @@ export async function lancerAutotest(contexte: ContexteAutotest): Promise<void> 
     j.userVersion = (
       await pilote.read<{ user_version: number }>("PRAGMA user_version")
     )[0]?.user_version;
-    critere("schéma du journal en version 3", j.userVersion === 3, j.userVersion);
+    critere("schéma du journal en version 4", j.userVersion === 4, j.userVersion);
 
-    // Analyses par le pont : l'astuce apparaît à la 3e faute de la même règle.
+    // Analyses par le pont : l'astuce apparaît à la 3e faute de la même règle. Le tirage
+    // des règles témoins est coupé le temps de la mesure (la notion pourrait être différée).
     const interventions: (string | null)[] = [];
+    const temoins = temoinsActifs();
+    activerTemoins(false);
     for (let i = 0; i < 3; i++) {
       const corps = (await (
         await postJson("/api/analyze", {
@@ -255,6 +259,7 @@ export async function lancerAutotest(contexte: ContexteAutotest): Promise<void> 
       ).json()) as { intervention: { type: string } | null };
       interventions.push(corps.intervention?.type ?? null);
     }
+    activerTemoins(temoins);
     j.interventions = interventions;
     critere(
       "astuce à la 3e faute",

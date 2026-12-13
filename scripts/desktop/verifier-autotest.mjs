@@ -127,7 +127,7 @@ ok(
 );
 
 // Journal.
-ok(r.journal?.userVersion === 3, "schéma du journal en version 3", r.journal?.userVersion);
+ok(r.journal?.userVersion === 4, "schéma du journal en version 4", r.journal?.userVersion);
 ok(
   Array.isArray(r.journal?.textesTrouves) && r.journal.textesTrouves.length === 0,
   "aucun texte de l'utilisateur dans le fichier du journal",
