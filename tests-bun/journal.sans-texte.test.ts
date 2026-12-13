@@ -336,6 +336,7 @@ const COLONNES_AUTORISEES: Record<string, Record<string, string>> = {
     category_name: "nom de catégorie du moteur (fixe)",
     issue_type: "type de faute du moteur (fixe)",
     counted: "booléen",
+    attention: "booléen : faute d'attention (#108)",
   },
   rule_labels: {
     rule_key: "identifiant public de la règle",

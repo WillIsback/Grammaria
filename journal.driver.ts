@@ -120,13 +120,13 @@ export function resoudreParametre(
  * `journal.ts` et à `USER_VERSION_MAX` du pilote Rust (`src-tauri/src/db.rs`) ;
  * un test de chaque côté vérifie l'égalité.
  */
-export const USER_VERSION_MAX = 4;
+export const USER_VERSION_MAX = 5;
 
 /**
  * Seules instructions `DROP` et `ALTER` qu'un lot accepte, comparées au
  * caractère près : la migration v3 du journal, qui retire de la table des
- * fautes les colonnes de texte (et l'index de l'une d'elles). Aucune autre
- * suppression n'est possible. Le pilote Rust garde la même liste
+ * fautes les colonnes de texte (et l'index de l'une d'elles), et la v5, qui y
+ * ajoute un booléen (#108). Aucune autre suppression n'est possible. Le pilote Rust garde la même liste
  * (`MIGRATION_SANS_TEXTE` de `src-tauri/src/db.rs`) : un test le vérifie en
  * lisant ce fichier.
  */
@@ -136,6 +136,7 @@ export const MIGRATION_SANS_TEXTE: readonly string[] = [
   "ALTER TABLE faults DROP COLUMN word",
   "ALTER TABLE faults DROP COLUMN replacement",
   "ALTER TABLE faults DROP COLUMN sentence",
+  "ALTER TABLE faults ADD COLUMN attention INTEGER NOT NULL DEFAULT 0",
 ];
 
 /**

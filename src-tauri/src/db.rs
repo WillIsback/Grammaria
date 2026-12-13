@@ -89,12 +89,12 @@ const OCTETS_MAX: usize = 64 * 1024 * 1024;
 /// Version du schéma la plus haute que la page peut écrire dans
 /// `PRAGMA user_version`. À tenir égale à `SCHEMA_VERSION` de `journal.ts`
 /// (un test le vérifie).
-pub const USER_VERSION_MAX: i64 = 4;
+pub const USER_VERSION_MAX: i64 = 5;
 
 /// Seules instructions `DROP` et `ALTER` admises dans un lot, comparées au
 /// caractère près : la migration v3 du journal, qui retire de la table des
 /// fautes les colonnes de texte de l'utilisateur (et l'index de l'une
-/// d'elles). Exécutées hors des règles strictes de la page, puisque connues
+/// d'elles), et la v5, qui y ajoute un booléen (#108). Exécutées hors des règles strictes de la page, puisque connues
 /// d'avance. Même liste que `MIGRATION_SANS_TEXTE` de `journal.driver.ts`
 /// (un test le vérifie).
 const MIGRATION_SANS_TEXTE: &[&str] = &[
@@ -103,6 +103,7 @@ const MIGRATION_SANS_TEXTE: &[&str] = &[
     "ALTER TABLE faults DROP COLUMN word",
     "ALTER TABLE faults DROP COLUMN replacement",
     "ALTER TABLE faults DROP COLUMN sentence",
+    "ALTER TABLE faults ADD COLUMN attention INTEGER NOT NULL DEFAULT 0",
 ];
 
 /// Instructions de la machine virtuelle de SQLite entre deux vérifications
@@ -1161,6 +1162,7 @@ mod tests {
         // puis le compactage.
         let mut migration: Vec<Value> = MIGRATION_SANS_TEXTE
             .iter()
+            .filter(|sql| !sql.contains(" ADD "))
             .map(|sql| json!({ "sql": sql }))
             .collect();
         migration.push(json!({ "sql": "PRAGMA user_version = 3" }));
