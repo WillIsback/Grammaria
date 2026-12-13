@@ -55,6 +55,17 @@ on:
         type: boolean
         required: false
         default: false
+    secrets:
+      AZURE_TENANT_ID:
+        required: false
+      AZURE_CLIENT_ID:
+        required: false
+      AZURE_CLIENT_SECRET:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
   pull_request:
     branches: [main]
     # La page de l'application est l'interface web embarquée, avec le moteur de
