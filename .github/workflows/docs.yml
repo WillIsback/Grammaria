@@ -1,6 +1,13 @@
+# Site (Astro, Starlight) : construit sur chaque PR qui le touche (une montée
+# de dépendance cassante se voit avant main), publié depuis main.
 name: Deploy Docs to GitHub Pages
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs.yml"
   push:
     branches: [main]
     paths:
@@ -12,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -33,11 +40,13 @@ jobs:
       - run: npm ci
       - run: rm -rf node_modules/.astro/data-store.json
       - run: npm run build
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: docs/dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:
