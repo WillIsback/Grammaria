@@ -59,6 +59,13 @@ export const SEUILS = {
   revisionIntervalleMaxJours: 16,
 
   /**
+   * Règles témoins (#93) : part (en %) des règles tirées « différées » à leur premier
+   * signalement, et durée du différé (ni astuce, ni choix, ni révision).
+   */
+  partDiffereePourcent: 50,
+  differeJours: 21,
+
+  /**
    * Longueur maximale d'une forme proposée sur le bouton Copier. Au-delà, le
    * choix ne tient pas sur un bouton : la règle reçoit une astuce à la place.
    */

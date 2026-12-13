@@ -4,6 +4,7 @@ import { type Journal, SCHEMA_VERSION } from "../journal.ts";
 import { analyze } from "../src/analysis/analyze.ts";
 import { FICHES } from "../src/analysis/fiches.ts";
 import { SEUILS } from "../src/analysis/regles/seuils.ts";
+import { activerTemoins, groupeDe } from "../src/analysis/regles/temoins.ts";
 import {
   avecBase,
   corriger,
@@ -876,5 +877,45 @@ describe("Journal — question de révision (issue #62)", () => {
     expect(await regle(journal)).toMatchObject({
       occurrences: SEUILS.signalementOccurrences + 1,
     });
+  });
+});
+
+describe("Journal — règles témoins (#93)", () => {
+  /** Journal dont la graine range « on / ont » dans `groupe`. */
+  async function journalOu(groupe: "travaillee" | "differee"): Promise<Journal> {
+    for (;;) {
+      const journal = await ouvrirJournal(":memory:");
+      const { participant } = await journal.exportBeta({
+        application: "0.9.0",
+        plateforme: "serveur",
+      });
+      if (groupeDe(ON, participant) === groupe) return journal;
+    }
+  }
+  const signaler = async (journal: Journal) => {
+    let dernier = null;
+    for (let i = 0; i < SEUILS.signalementOccurrences; i++)
+      dernier = await corriger(journal, FAUTE_ON, jour(0) + i * 1000);
+    return dernier!.intervention;
+  };
+  const du = jour(SEUILS.revisionIntervalleJours) + 3_600_000;
+
+  it("une règle différée ne reçoit ni astuce ni révision ; une règle travaillée, si", async () => {
+    activerTemoins(true);
+    try {
+      const differee = await journalOu("differee");
+      expect(await signaler(differee)).toBeNull();
+      expect(await differee.revision(du)).toBeNull();
+      expect(await regle(differee)).toMatchObject({ state: "signalee" });
+
+      const travaillee = await journalOu("travaillee");
+      expect(await signaler(travaillee)).toMatchObject({ type: "astuce", ruleKey: ON });
+    } finally {
+      activerTemoins(false);
+    }
+  });
+
+  it("tirage coupé : la règle différée est traitée comme les autres", async () => {
+    expect(await signaler(await journalOu("differee"))).toMatchObject({ type: "astuce" });
   });
 });

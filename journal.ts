@@ -143,8 +143,8 @@ const SCHEMA_JOURNAL: readonly string[] = [
   )`,
   "CREATE INDEX IF NOT EXISTS idx_texts_created ON texts(created_at)",
   "CREATE INDEX IF NOT EXISTS idx_faults_rule ON faults(rule_key, created_at)",
-  // Identifiant aléatoire du participant à la bêta (export anonyme, issue #34) :
-  // une seule ligne au plus, créée au premier export.
+  // Identifiant aléatoire du participant à la bêta (export anonyme, issue #34),
+  // graine du tirage des règles témoins (#93) : une seule ligne, créée à l'ouverture.
   `CREATE TABLE IF NOT EXISTS beta_participant (
     id TEXT NOT NULL PRIMARY KEY
   )`,
@@ -257,9 +257,11 @@ export class Journal {
       "PRAGMA user_version",
     );
     if (version > SCHEMA_VERSION) throw new JournalFuturError(version);
-    await this.driver.batch(
-      [...SCHEMA_JOURNAL, ...SCHEMA_REGLES, ...SCHEMA_BADGES].map((sql) => ({ sql })),
-    );
+    await this.driver.batch([
+      ...[...SCHEMA_JOURNAL, ...SCHEMA_REGLES, ...SCHEMA_BADGES].map((sql) => ({ sql })),
+      // Graine du tirage des règles témoins (#93) et identifiant de l'export.
+      { sql: SQL_PARTICIPANT, params: [nouveauParticipant()] },
+    ]);
     if (version >= SCHEMA_VERSION) return;
 
     // Avant le rejeu de l'état des règles (v0) : il lit les clés normalisées.
@@ -504,9 +506,9 @@ export class Journal {
   }
 
   /**
-   * Export anonyme de la bêta (`src/analysis/progression/export.ts`). Crée au
-   * premier appel l'identifiant aléatoire du participant, gardé dans la base
-   * jusqu'à « Effacer le journal ». L'export est validé avant d'être renvoyé :
+   * Export anonyme de la bêta (`src/analysis/progression/export.ts`), sous
+   * l'identifiant aléatoire du participant, gardé dans la base jusqu'à
+   * « Effacer le journal ». L'export est validé avant d'être renvoyé :
    * il ne sort jamais un champ hors du format.
    */
   exportBeta(
@@ -514,7 +516,6 @@ export class Journal {
     now: number = Date.now(),
   ): Promise<ExportBeta> {
     return this.serie(async () => {
-      await this.driver.batch([{ sql: SQL_PARTICIPANT, params: [nouveauParticipant()] }]);
       const [[{ id: participant }], texts, ...mesure] = (await this.driver.readMany([
         { sql: "SELECT id FROM beta_participant LIMIT 1" },
         REQUETE_TEXTES,
@@ -543,6 +544,7 @@ export class Journal {
         { sql: "DELETE FROM rule_labels" },
         // Un journal effacé repart sous un nouvel identifiant de participant.
         { sql: "DELETE FROM beta_participant" },
+        { sql: SQL_PARTICIPANT, params: [nouveauParticipant()] },
         ...PURGE_REGLES,
         ...PURGE_BADGES,
       ]);

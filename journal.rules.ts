@@ -12,6 +12,7 @@ import {
 import { jourMs, SEUILS } from "./src/analysis/regles/seuils.ts";
 import { detecteEmplois, reglesEmployees } from "./src/analysis/regles/emplois.ts";
 import { choisirRevision, type QuestionRevision } from "./src/analysis/regles/revision.ts";
+import { estDifferee } from "./src/analysis/regles/temoins.ts";
 import {
   ajouter,
   CHAMPS_ETAT,
@@ -79,7 +80,13 @@ export interface InstantaneSuivi {
   dernieresFautes: DerniereFaute[];
   /** Emplois corrects journalisés des règles en attente d'usage (issue #60). */
   emplois: { ruleKey: string; at: number }[];
+  /** Graine du tirage des règles témoins (#93), null si absente. */
+  graine: string | null;
 }
+
+/** Graine du tirage des règles témoins : l'identifiant du participant. */
+const REQUETE_GRAINE: Query = { sql: "SELECT id FROM beta_participant LIMIT 1" };
+const lireGraine = (lignes: unknown[]) => (lignes as { id: string }[])[0]?.id ?? null;
 
 /**
  * Requêtes de l'instantané du suivi d'un texte à `now`, à lire dans un
@@ -125,12 +132,14 @@ export function requetesSuivi(analysis: Analysis, now: number): Query[] {
             ORDER BY created_at, id`,
       params: [limite],
     },
+    REQUETE_GRAINE,
   ];
 }
 
 export function lireInstantaneSuivi(lignes: unknown[][]): InstantaneSuivi {
-  const [etats, fautesRecentes, textes, dernieresFautes, emplois] = lignes;
-  return { etats, fautesRecentes, textes, dernieresFautes, emplois } as InstantaneSuivi;
+  const [etats, fautesRecentes, textes, dernieresFautes, emplois, graine = []] = lignes;
+  const instantane = { etats, fautesRecentes, textes, dernieresFautes, emplois };
+  return { ...instantane, graine: lireGraine(graine) } as InstantaneSuivi;
 }
 
 /** Résultat pur du suivi d'un texte : ce qu'il faut écrire et ce qu'il faut afficher. */
@@ -202,7 +211,7 @@ export function planifierSuivi(
   const proposee = options.sansIntervention
     ? null
     : choisirIntervention(
-        [...candidats.values()],
+        [...candidats.values()].filter((c) => !estDifferee(c.state, instantane.graine, now)),
         options.original ?? "",
         now,
         options.random,
@@ -308,7 +317,7 @@ export class RuleStore {
     now: number,
     random: () => number = Math.random,
   ): Promise<QuestionRevision | null> {
-    const [states, justes] = (await this.driver.readMany([
+    const [states, justes, graine] = (await this.driver.readMany([
       { sql: `SELECT ${SELECT_ETAT} FROM rule_states WHERE state IN ('signalee', 'travaillee')` },
       {
         sql: `SELECT e.rule_key AS ruleKey, COUNT(*) AS n FROM rule_events e
@@ -316,9 +325,11 @@ export class RuleStore {
               WHERE e.type = 'revision_juste' AND e.created_at > s.last_fault_at
               GROUP BY e.rule_key`,
       },
-    ])) as [RuleState[], { ruleKey: string; n: number }[]];
+      REQUETE_GRAINE,
+    ])) as [RuleState[], { ruleKey: string; n: number }[], unknown[]];
     const parRegle = new Map(justes.map((j) => [j.ruleKey, j.n]));
-    const proposee = choisirRevision(states, (k) => parRegle.get(k) ?? 0, now, random);
+    const suivies = states.filter((s) => !estDifferee(s, lireGraine(graine), now));
+    const proposee = choisirRevision(suivies, (k) => parRegle.get(k) ?? 0, now, random);
     if (!proposee) return null;
 
     const etats = new EtatsEnMemoire(states);
