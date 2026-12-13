@@ -120,7 +120,6 @@ impl Strategies {
 
     /// Liste imposée : remplace (verrouillée) ou complète celle de l'utilisateur.
     /// Démarrage avec la session imposé : l'arrière-plan, qu'il suppose, aussi.
-    #[allow(dead_code)] // Branché par integration/mod.rs (découpage en cours).
     pub fn imposer_integration(&self, reglages: &mut Reglages) {
         if let Some(liste) = &self.applications_autorisees {
             if self.applications_verrouillees == Some(true) {
@@ -139,7 +138,6 @@ impl Strategies {
     }
 
     /// Liste verrouillée : aucune application ne s'ajoute à `avant`.
-    #[allow(dead_code)] // Idem.
     pub fn ajout_application_autorise(
         &self,
         avant: &[String],

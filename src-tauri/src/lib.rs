@@ -160,7 +160,10 @@ pub fn run() {
                 );
             }
             app.manage(store);
-            app.manage(integration::Integration::new(&data_dir));
+            app.manage(integration::Integration::new(
+                &data_dir,
+                &app.state::<strategies::Strategies>(),
+            ));
             app.manage(llm::Llm::new()?);
             // Correcteur grammatical : données dans les ressources de l'application,
             // chargées à la première demande de la page (préchauffage).
