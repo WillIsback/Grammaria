@@ -28,6 +28,12 @@ describe("upstreamHeaders", () => {
     expect(out.get("accept")).toBe("text/event-stream");
   });
 
+  it("sans clé, retire l'Authorization factice de l'interface", () => {
+    expect(
+      upstreamHeaders(new Headers({ Authorization: "Bearer no-key-needed" })).get("authorization"),
+    ).toBeNull();
+  });
+
   it("remplace l'Authorization factice de l'interface par la clé configurée", () => {
     const out = upstreamHeaders(
       new Headers({ Authorization: "Bearer no-key-needed" }),
@@ -78,6 +84,32 @@ describe("pickChatModel", () => {
         { id: "gemma", type: "text-generation" },
       ]),
     ).toBe("mistral-small");
+  });
+
+  it("capability / task déclarés : la déclaration l'emporte sur le nom", () => {
+    expect(
+      pickChatModel([
+        { id: "parakeet", capability: "transcription" },
+        { id: "nomic", task: "feature-extraction" },
+        { id: "guard-chat", capability: "chat" },
+      ]),
+    ).toBe("guard-chat");
+  });
+
+  it("sans déclaration : écarte par un mot borné du nom, garde l'ordre du serveur", () => {
+    expect(
+      pickChatModel([
+        { id: "whisper-large-v3" },
+        { id: "bge-reranker" },
+        { id: "zephyr" },
+        { id: "albert-large" },
+      ]),
+    ).toBe("zephyr");
+    expect(pickChatModel([{ id: "openai/gpt-oss-120b" }])).toBe("openai/gpt-oss-120b");
+  });
+
+  it("aucun modèle ne rédige : null", () => {
+    expect(pickChatModel([{ id: "bge-m3", type: "embeddings" }, { id: "ocr-v2" }])).toBeNull();
   });
 
   it("liste non typée (vLLM, Ollama) : premier modèle", () => {
