@@ -288,7 +288,8 @@ export function Output({
 
   return (
     <div className="flex-1 flex flex-col min-w-0 md:border-l border-gray-200/60 dark:border-gray-800/60">
-      <div className="flex-1 p-4 sm:p-6 overflow-y-auto">
+      {/* La bulle fait défiler son propre corps, pour garder les boutons collés en bas. */}
+      <div className={`p-4 sm:p-6 ${bulle ? "" : "flex-1 overflow-y-auto"}`}>
         <div className="max-w-2xl mx-auto h-full flex flex-col">
           {/* Avec deux formes longues, les boutons passent à la ligne plutôt que d'être tronqués. */}
           <div
@@ -467,7 +468,12 @@ export function Output({
               {!actionsInHeader && (
                 <>
                   <div className="mt-3">{message}</div>
-                  <div className="mt-3 flex gap-3">{actions}</div>
+                  {/* Dans la bulle, les boutons restent visibles quand le texte défile (#175). */}
+                  <div
+                    className={`mt-3 flex gap-3 ${bulle ? "sticky bottom-0 py-2 bg-white dark:bg-gray-900" : ""}`}
+                  >
+                    {actions}
+                  </div>
                 </>
               )}
             </div>

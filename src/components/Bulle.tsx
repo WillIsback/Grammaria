@@ -3,11 +3,14 @@
  * par le raccourci global (#160). Corrige la sélection avec les réglages de la
  * fenêtre principale ; le journal, l'astuce et le choix à deux formes sont les
  * mêmes. « Remplacer » recolle le texte corrigé, « Ignorer » ou Échap ferme.
+ * La hauteur suit le contenu (#175) ; au-delà du maximum, le texte défile et
+ * les boutons restent visibles.
  */
 import { useEffect, useRef, useState } from "react";
 import { useCorrector } from "../hooks/useCorrector";
 import { answerChoice } from "../services/journal";
 import {
+  ajusterBulle,
   fermerBulle,
   lireSelection,
   remplacerSelection,
@@ -48,7 +51,21 @@ export function Bulle() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [textContent]);
 
+  // La fenêtre suit la hauteur du contenu (en-tête + corps).
+  const entete = useRef<HTMLDivElement>(null);
+  const corps = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (typeof ResizeObserver === "undefined" || !corps.current) return;
+    const observateur = new ResizeObserver(() => {
+      const hauteur = (entete.current?.offsetHeight ?? 0) + (corps.current?.offsetHeight ?? 0);
+      void ajusterBulle(hauteur + 2).catch(() => undefined);
+    });
+    observateur.observe(corps.current);
+    return () => observateur.disconnect();
+  }, []);
+
+  useEffect(() => {
+    window.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") fermer();
     };
@@ -66,6 +83,7 @@ export function Bulle() {
   return (
     <div className="h-screen flex flex-col bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700">
       <div
+        ref={entete}
         data-tauri-drag-region
         className="flex items-center justify-between px-4 h-9 border-b border-gray-200/70 dark:border-gray-800/70 text-xs font-semibold"
       >
@@ -74,30 +92,34 @@ export function Bulle() {
           ×
         </button>
       </div>
-      {message ? (
-        <p role="status" className="p-4 text-sm">
-          {message}
-        </p>
-      ) : (
-        <Output
-          bulle
-          outputText={c.outputText}
-          corrections={c.corrections}
-          stats={c.stats}
-          isLoading={c.isLoading}
-          isWriting={c.isWriting}
-          isLoadingCorrections={c.isLoadingCorrections}
-          analysisNotice={c.error ?? c.analysisNotice}
-          intervention={c.analysis?.intervention ?? null}
-          reussites={c.analysis?.reussites ?? []}
-          onChoiceAnswer={(id, juste) => {
-            reponse.current = answerChoice(id, juste).catch(() => undefined);
-          }}
-          // Après la réponse au choix, appelée juste après la copie.
-          onCopy={(texte) => setTimeout(() => void remplacer(texte), 0)}
-          onReset={fermer}
-        />
-      )}
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div ref={corps}>
+          {message ? (
+            <p role="status" className="p-4 text-sm">
+              {message}
+            </p>
+          ) : (
+            <Output
+              bulle
+              outputText={c.outputText}
+              corrections={c.corrections}
+              stats={c.stats}
+              isLoading={c.isLoading}
+              isWriting={c.isWriting}
+              isLoadingCorrections={c.isLoadingCorrections}
+              analysisNotice={c.error ?? c.analysisNotice}
+              intervention={c.analysis?.intervention ?? null}
+              reussites={c.analysis?.reussites ?? []}
+              onChoiceAnswer={(id, juste) => {
+                reponse.current = answerChoice(id, juste).catch(() => undefined);
+              }}
+              // Après la réponse au choix, appelée juste après la copie.
+              onCopy={(texte) => setTimeout(() => void remplacer(texte), 0)}
+              onReset={fermer}
+            />
+          )}
+        </div>
+      </div>
     </div>
   );
 }
