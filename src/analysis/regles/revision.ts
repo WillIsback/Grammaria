@@ -8,8 +8,8 @@
  * Le journal ne garde aucun texte : la question ne peut pas reprendre une
  * phrase de l'utilisateur. Elle porte donc sur une phrase d'exemple à trou,
  * écrite ici pour chaque fiche de type paire, pour le futur ou conditionnel
- * (issue #73) et pour les règles du moteur qui ont une fiche (issue #74). Les phrases de ces dernières sont vérifiées par le
- * moteur (tests-bun/revision.moteur.test.ts).
+ * (issue #73) et pour les règles du moteur qui ont une fiche (issue #74). Chaque phrase est
+ * vérifiée par le moteur et l'analyse de Grammaria (tests-bun/revision.moteur.test.ts, #111).
  *
  * Logique pure : les états des règles, le nombre de bonnes réponses et
  * l'heure donnent la question, ou null si aucune règle n'est due.
@@ -34,7 +34,7 @@ const ex = (avant: string, apres: string, bonne: string, mauvaise: string): Exem
   mauvaise,
 });
 
-/** Phrases d'exemple par fiche de type paire. Des phrases de travail, courtes. */
+/** Phrases d'exemple par fiche. Des phrases de travail, courtes. */
 export const EXEMPLES_REVISION: Record<string, readonly ExempleRevision[]> = {
   "PAIRE:a/à": [
     ex("Elle habite ", " Lyon depuis deux ans.", "à", "a"),
@@ -110,20 +110,27 @@ export const EXEMPLES_REVISION: Record<string, readonly ExempleRevision[]> = {
     ex("Je ", " ai transmis le compte rendu.", "leur", "leurs"),
     ex("Les candidats ont envoyé ", " dossiers complets.", "leurs", "leur"),
   ],
+  "TERMINAISON:er/é": [
+    ex("Je vais ", " le devis demain.", "envoyer", "envoyé"),
+    ex("Nous avons ", " la date de la réunion.", "changé", "changer"),
+    ex("Merci de ", " le formulaire.", "compléter", "complété"),
+    ex("J'ai ", " le client ce matin.", "appelé", "appeler"),
+    ex("Vous ", " trop vite.", "parlez", "parler"),
+  ],
   "TERMINAISON:rai/rais": [
     ex("Dès que j'aurai les chiffres, je vous ", ".", "appellerai", "appellerais"),
     ex("Si j'avais le temps, je ", " volontiers.", "viendrais", "viendrai"),
     ex("Je ", " savoir si la réunion est maintenue.", "voudrais", "voudrai"),
   ],
 
-  // Notions du moteur (issues #74 et #86). Chaque phrase est vérifiée par le moteur.
+  // Notions du moteur (issues #74 et #86).
   ACCORD_SUJET_VERBE: [
     ex("Les chiffres du trimestre ", " meilleurs que prévu.", "sont", "est"),
     ex("Le directeur et son adjoint ", " absents lundi.", "seront", "sera"),
     ex("Les rues ", " calmes.", "étaient", "était"),
     ex("Je vous ", " le compte rendu demain.", "transmets", "transmet"),
     ex("Ils ", " la réunion à jeudi.", "reportent", "reporte"),
-    ex("Tu ", " m'appeler après seize heures.", "peux", "peut"),
+    ex("Tu ", " le dossier avant midi.", "envoies", "envoie"),
   ],
   GROUPE_NOMINAL: [
     ex("Nous avons reçu plusieurs ", " ce matin.", "réclamations", "réclamation"),
