@@ -6,6 +6,9 @@
 //! - Linux (X11) : classe de fenêtre en minuscules (`StartupWMClass` du fichier
 //!   `.desktop`, sinon nom de l'exécutable de `Exec=` ; `WM_CLASS` de la fenêtre
 //!   active).
+//! - macOS (expérimental, #168) : nom de l'exécutable du paquet `.app` en
+//!   minuscules (`CFBundleExecutable` de `Info.plist`, `executableURL` de
+//!   l'application active), soit les mêmes identifiants qu'ailleurs (`firefox`).
 //!
 //! Le raccourci ne répond que si l'application au premier plan est dans la
 //! liste autorisée (toutes coupées par défaut).
@@ -255,7 +258,59 @@ mod systeme {
     }
 }
 
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(target_os = "macos")]
+mod systeme {
+    use super::{identifiant, Application};
+    use objc2_app_kit::NSWorkspace;
+    use std::path::{Path, PathBuf};
+
+    fn dossiers() -> Vec<PathBuf> {
+        let mut dossiers = vec![PathBuf::from("/Applications")];
+        if let Some(maison) = std::env::var_os("HOME").map(PathBuf::from) {
+            dossiers.push(maison.join("Applications"));
+        }
+        dossiers
+    }
+
+    /// Paquet `.app` : nom affiché (nom du paquet) et exécutable (`Info.plist`).
+    fn lire_app(chemin: &Path) -> Option<Application> {
+        let info: plist::Dictionary = plist::from_file(chemin.join("Contents/Info.plist")).ok()?;
+        let executable = info.get("CFBundleExecutable")?.as_string()?;
+        let nom = chemin.file_stem()?.to_str()?;
+        Some(Application::new(identifiant(executable), nom))
+    }
+
+    pub fn detecter() -> Vec<Application> {
+        dossiers()
+            .into_iter()
+            .filter_map(|d| std::fs::read_dir(d).ok())
+            .flatten()
+            .flatten()
+            .filter(|f| f.path().extension().is_some_and(|e| e == "app"))
+            .filter_map(|f| lire_app(&f.path()))
+            .collect()
+    }
+
+    pub fn premier_plan() -> Option<String> {
+        let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
+        Some(identifiant(&app.executableURL()?.path()?.to_string()))
+    }
+
+    #[test]
+    fn paquet_app() {
+        let dossier = tempfile::tempdir().unwrap();
+        let app = dossier.path().join("Firefox.app");
+        std::fs::create_dir_all(app.join("Contents")).unwrap();
+        let info = r#"<?xml version="1.0"?><plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>firefox</string></dict></plist>"#;
+        std::fs::write(app.join("Contents/Info.plist"), info).unwrap();
+        let firefox = Application::new("firefox".into(), "Firefox");
+        assert_eq!(lire_app(&app), Some(firefox));
+        assert_eq!(lire_app(dossier.path()), None);
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod systeme {
     pub fn detecter() -> Vec<super::Application> {
         Vec::new()

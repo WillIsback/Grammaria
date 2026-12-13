@@ -21,6 +21,13 @@ describe("Bulle de correction", () => {
     expect(await screen.findByText(/Application non autorisée \(XTerm\)/)).toBeTruthy();
   });
 
+  // #168 : sous macOS, sans la permission Accessibilité, la bulle dit où l'accorder.
+  it("permission Accessibilité manquante : dit où l'accorder", async () => {
+    bureau({ etat: "permission" });
+    render(<Bulle />);
+    expect(await screen.findByText(/permission Accessibilité/)).toBeTruthy();
+  });
+
   it("sélection vide, puis Échap ferme la bulle sans rien changer", async () => {
     const invoke = bureau({ etat: "vide" });
     render(<Bulle />);

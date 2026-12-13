@@ -14,7 +14,10 @@ import {
   sousWayland,
 } from "../services/integration";
 
-const RACCOURCI_PROPOSE = "Ctrl+Shift+Space";
+/** ⌥⌘G sur Mac (#168). */
+const RACCOURCI_PROPOSE = navigator.userAgent.includes("Mac")
+  ? "Alt+Command+G"
+  : "Ctrl+Shift+Space";
 import { CasesACocher } from "./ReglagesCorrection";
 import { sectionTitle } from "./Sidebar";
 
