@@ -3,12 +3,13 @@
  * paquets. Firefox (`browser_specific_settings`, script d'arrière-plan) et
  * Chromium (`key` : ID stable, service worker), dans dist/extensions/.
  *
- *   bun scripts/extensions/construire.ts [v0.11.0-alpha.2]
+ *   node scripts/extensions/construire.ts [v0.11.0-alpha.2]
  *
  * Une pré-version `X.Y.Z-….N` devient `X.Y.Z.N` (version numérique exigée).
  */
 import { execFileSync } from "node:child_process";
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { build } from "vite-plus";
 
 const SOURCE = "extensions/navigateur";
 const SORTIE = "dist/extensions";
@@ -24,13 +25,21 @@ const { firefox, chromium, ...base } = lire(`${SOURCE}/manifest.json`);
 rmSync(SORTIE, { recursive: true, force: true });
 for (const [cible, propre] of Object.entries({ firefox, chromium })) {
   const dossier = `${SORTIE}/${cible}`;
-  const construit = await Bun.build({
-    entrypoints: [`${SOURCE}/src/background.ts`, `${SOURCE}/src/content.ts`],
-    outdir: dossier,
-    format: "iife",
-    target: "browser",
-  });
-  if (!construit.success) throw new AggregateError(construit.logs, "Construction échouée");
+  for (const entree of ["background", "content"]) {
+    const entry = `${SOURCE}/src/${entree}.ts`;
+    const lib = {
+      entry,
+      formats: ["iife" as const],
+      name: "grammaria",
+      fileName: () => `${entree}.js`,
+    };
+    await build({
+      configFile: false,
+      publicDir: false,
+      logLevel: "warn",
+      build: { outDir: dossier, emptyOutDir: false, minify: false, lib },
+    });
+  }
   writeFileSync(
     `${dossier}/manifest.json`,
     JSON.stringify({ ...base, ...propre, version }, null, 2),

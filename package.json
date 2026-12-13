@@ -8,7 +8,7 @@
     "build": "tsc && vp build",
     "build:bureau": "vp build --mode bureau-interface --outDir dist/bureau",
     "build:moteur": "bash scripts/moteur/construire.sh",
-    "build:extensions": "bun scripts/extensions/construire.ts",
+    "build:extensions": "node scripts/extensions/construire.ts",
     "preview": "vp preview",
     "test": "vp test",
     "test:run": "vp test run",
