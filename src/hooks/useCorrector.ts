@@ -6,6 +6,7 @@ import { runLanguageTool } from "../services/languagetool";
 import type { CorrectionEntry, CorrectionSettings, CorrectionStats, LTMatch } from "../types";
 import { ErreurCorrection, MESSAGE_ECHEC_CORRECTION } from "../utils/erreursModele";
 import { activerTurbo } from "../analysis/regles/seuils";
+import { activerTemoins } from "../analysis/regles/temoins";
 import { isDesktopApp } from "../services/appUpdate";
 import { correctText } from "../utils/llm";
 import { getCurrentModel } from "../utils/models";
@@ -34,6 +35,7 @@ const DEFAULT_SETTINGS: CorrectionSettings = {
   fixStyle: true,
   revisionQuestion: true,
   turbo: false,
+  temoins: true,
 };
 
 /**
@@ -107,6 +109,7 @@ export function useCorrector() {
 
   // Mode turbo (#123) : le journal tourne dans la page sur le bureau seulement.
   useEffect(() => activerTurbo(settings.turbo && isDesktopApp() ? 1 : null), [settings.turbo]);
+  useEffect(() => activerTemoins(settings.temoins !== false && isDesktopApp()), [settings.temoins]);
 
   // Cleanup à l'unmount (la sauvegarde différée est annulée par son propre effet)
   useEffect(() => () => abortControllerRef.current?.abort(), []);

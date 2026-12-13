@@ -280,6 +280,8 @@ const SEUILS_CYCLE_AJOUTES: readonly string[] = [
   "revisionIntervalleJours",
   "revisionFacteur",
   "revisionIntervalleMaxJours",
+  "partDiffereePourcent",
+  "differeJours",
 ];
 
 const VOLUME = entiers(["textes", "mots", "fautes"]);

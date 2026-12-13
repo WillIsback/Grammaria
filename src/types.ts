@@ -13,6 +13,8 @@ export interface CorrectionSettings {
   revisionQuestion?: boolean;
   /** Mode turbo (#123), application de bureau : un « jour » des seuils dure une minute. */
   turbo?: boolean;
+  /** Règles témoins (#93), bureau : tirage travaillée / différée. Seul `false` le coupe. */
+  temoins?: boolean;
 }
 
 export interface CorrectionStats {

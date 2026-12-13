@@ -80,6 +80,41 @@ export function Sidebar({ settings, setSettings, open, onClose, onPurged, hidden
     }
   };
 
+  // Options d'apprentissage ; turbo et règles témoins : bureau seulement.
+  const options: {
+    key: keyof CorrectionSettings;
+    checked: boolean;
+    titre: string;
+    aide: string;
+  }[] = [
+    {
+      key: "revisionQuestion",
+      checked: settings.revisionQuestion !== false,
+      titre: "Question de révision",
+      aide: "Une question courte sur une faute récurrente, pendant que le texte se corrige.",
+    },
+    ...(isDesktopApp()
+      ? [
+          {
+            key: "temoins" as const,
+            checked: settings.temoins !== false,
+            titre: "Règles témoins (bêta)",
+            aide:
+              "Une règle sur deux, tirée au sort, attend trois semaines avant d'être travaillée : " +
+              "la bêta compare les deux groupes. Décochez hors bêta.",
+          },
+          {
+            key: "turbo" as const,
+            checked: settings.turbo === true,
+            titre: "Mode turbo",
+            aide:
+              "Démonstration : un jour d'apprentissage dure une minute. Fausse la Progression ; " +
+              "effacez le journal ensuite. L'export de la bêta est bloqué.",
+          },
+        ]
+      : []),
+  ];
+
   const checkbox = (checked: boolean) => (
     <div className="relative shrink-0">
       <div
@@ -203,45 +238,25 @@ export function Sidebar({ settings, setSettings, open, onClose, onPurged, hidden
 
         <div className="mb-6">
           <h2 className={sectionTitle}>Apprentissage</h2>
-          <label
-            className="flex items-start gap-2.5 px-3 py-2 rounded-xl cursor-pointer
-              hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
-          >
-            <input
-              type="checkbox"
-              checked={settings.revisionQuestion !== false}
-              onChange={(e) => handleSettingChange("revisionQuestion", e.target.checked)}
-              className="peer sr-only"
-            />
-            {checkbox(settings.revisionQuestion !== false)}
-            <span className="text-sm text-gray-700 dark:text-gray-300">
-              Question de révision
-              <span className="block text-xs text-gray-500 dark:text-gray-400">
-                Une question courte sur une faute récurrente, pendant que le texte se corrige.
-              </span>
-            </span>
-          </label>
-          {isDesktopApp() && (
+          {options.map(({ key, checked, titre, aide }) => (
             <label
+              key={key}
               className="flex items-start gap-2.5 px-3 py-2 rounded-xl cursor-pointer
                 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
             >
               <input
                 type="checkbox"
-                checked={settings.turbo === true}
-                onChange={(e) => handleSettingChange("turbo", e.target.checked)}
+                checked={checked}
+                onChange={(e) => handleSettingChange(key, e.target.checked)}
                 className="peer sr-only"
               />
-              {checkbox(settings.turbo === true)}
+              {checkbox(checked)}
               <span className="text-sm text-gray-700 dark:text-gray-300">
-                Mode turbo
-                <span className="block text-xs text-gray-500 dark:text-gray-400">
-                  Démonstration : un jour d'apprentissage dure une minute. Fausse la Progression ;
-                  effacez le journal ensuite. L'export de la bêta est bloqué.
-                </span>
+                {titre}
+                <span className="block text-xs text-gray-500 dark:text-gray-400">{aide}</span>
               </span>
             </label>
-          )}
+          ))}
         </div>
 
         <div className="mt-5 pt-5 border-t border-gray-200/70 dark:border-gray-800/70">
