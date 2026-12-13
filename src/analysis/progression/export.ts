@@ -21,6 +21,7 @@ import { SEUILS } from "../regles/seuils";
 import { groupeDe, temoinsActifs } from "../regles/temoins";
 import { calculerMesure, type EntreeMesure, type MesureRegle, type SyntheseGroupe } from "./mesure";
 import { MESURE } from "./reglages";
+import { mesurerTemoins } from "./temoins";
 
 const FORMAT_EXPORT = "grammaria-beta";
 const VERSION_EXPORT = 2;
@@ -77,10 +78,17 @@ export interface RegleExport {
   rechutes: number;
   /** Semaine relative de la première acquisition ; null si jamais acquise. */
   semaineAcquisition: number | null;
-  /** Version 2 : groupe tiré (règles témoins, #93), quand le tirage est actif. */
-  tirage?: "travaillee" | "differee";
-  /** Version 2 : semaine relative du premier signalement (début du différé). */
-  semaineSignalement?: number;
+}
+
+/** Version 2 : une règle témoin (#93), quand le tirage est actif. */
+export interface TemoinExport {
+  regle: string;
+  tirage: "travaillee" | "differee";
+  /** Semaine relative du premier signalement (début du différé). */
+  semaineSignalement: number;
+  /** Avant le signalement, puis pendant la fenêtre du différé. */
+  avant: VolumeExport;
+  fenetre: VolumeExport;
 }
 
 export interface SyntheseExport {
@@ -106,6 +114,8 @@ export interface ExportBeta {
   };
   semaines: SemaineExport[];
   regles: RegleExport[];
+  /** Version 2, tirage actif seulement. */
+  temoins?: TemoinExport[];
   synthese: {
     suivies: SyntheseExport;
     comparaison: SyntheseExport;
@@ -210,18 +220,17 @@ export function construireExport(entree: EntreeExport): ExportBeta {
 
   // Une date d'événement au-delà de la dernière semaine (horloge déréglée) y est ramenée.
   const borner = (s: number) => Math.min(s, Math.max(0, semaines.length - 1));
-  const signalements = new Map<string, number>();
-  for (const e of journal.events) {
-    if (e.type === "signalee" && !signalements.has(e.ruleKey)) signalements.set(e.ruleKey, e.at);
-  }
-  const temoins = (r: MesureRegle): Pick<RegleExport, "tirage" | "semaineSignalement"> => {
-    const signale = signalements.get(r.ruleKey);
-    return {
-      ...(temoinsActifs() &&
-        r.etat !== null && { tirage: groupeDe(r.ruleKey, entree.participant) }),
-      ...(signale !== undefined && { semaineSignalement: borner(semaine(signale)) }),
-    };
-  };
+  const temoins = (): TemoinExport[] =>
+    mesurerTemoins(journal)
+      .filter((t) => estIdentifiantRegle(t.ruleKey))
+      .slice(0, LIMITES_EXPORT.regles)
+      .map((t) => ({
+        regle: t.ruleKey,
+        tirage: groupeDe(t.ruleKey, entree.participant),
+        semaineSignalement: borner(semaine(t.signalement)),
+        avant: volume(t.avant),
+        fenetre: volume(t.fenetre),
+      }));
   const regle = (r: MesureRegle): RegleExport => ({
     regle: r.ruleKey,
     categorie: RE_CATEGORIE.test(r.categoryId) ? r.categoryId : "",
@@ -237,7 +246,6 @@ export function construireExport(entree: EntreeExport): ExportBeta {
     reponsesFausses: r.reponsesFausses,
     rechutes: r.rechutes,
     semaineAcquisition: r.acquiseLe === null ? null : borner(semaine(r.acquiseLe)),
-    ...temoins(r),
   });
 
   return {
@@ -254,6 +262,7 @@ export function construireExport(entree: EntreeExport): ExportBeta {
       .filter((r) => (r.groupe === "comparaison") === (r.etat === null))
       .slice(0, LIMITES_EXPORT.regles)
       .map(regle),
+    ...(temoinsActifs() && { temoins: temoins() }),
     synthese: {
       suivies: syntheseExport(mesure.synthese.suivies),
       comparaison: syntheseExport(mesure.synthese.comparaison),
@@ -346,9 +355,21 @@ const SCHEMA_EXPORT: Schema = objet({
       reponsesFausses: entier,
       rechutes: entier,
       semaineAcquisition: { type: "ou-nul", schema: entier },
-      tirage: { type: "optionnel", schema: parmi(["travaillee", "differee"]) },
-      semaineSignalement: { type: "optionnel", schema: entier },
     }),
+  },
+  temoins: {
+    type: "optionnel",
+    schema: {
+      type: "liste",
+      max: LIMITES_EXPORT.regles,
+      element: objet({
+        regle: chaine(estIdentifiantRegle),
+        tirage: parmi(["travaillee", "differee"]),
+        semaineSignalement: entier,
+        avant: VOLUME,
+        fenetre: VOLUME,
+      }),
+    },
   },
   synthese: objet({
     suivies: SYNTHESE,
