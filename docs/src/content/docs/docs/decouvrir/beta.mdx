@@ -70,7 +70,7 @@ Avec le **serveur Docker**, le seul flux sortant est celui vers le modèle de la
 
 ### Ce qui est enregistré sur le poste
 
-Depuis la version 0.5, le journal des fautes ne garde **aucun texte** : ni phrase, ni mot, ni correction, ni message de règle (qui peut citer un mot du texte). Pour chaque faute, il garde l'identifiant de la règle (par exemple `PAIRE:a/à`), sa catégorie, son type et la date. Pour chaque texte : la date, le nombre de mots, le nombre de fautes et la note. S'y ajoutent l'état de chaque règle suivie et les badges obtenus. Le détail : [Ce que contient le journal](/docs/utiliser/note-et-journal/#ce-que-contient-le-journal).
+Depuis la version 0.5, le journal des fautes ne garde **aucun texte** : ni phrase, ni mot, ni correction, ni message de règle (qui peut citer un mot du texte). Pour chaque faute, il garde l'identifiant de la notion (par exemple `PAIRE:a/à` ou `PARTICIPE_AVOIR`), sa catégorie, son type et la date. Pour chaque texte : la date, le nombre de mots, le nombre de fautes et la note. S'y ajoutent l'état de chaque règle suivie et les badges obtenus. Le détail : [Ce que contient le journal](/docs/utiliser/note-et-journal/#ce-que-contient-le-journal).
 
 Les journaux des versions précédentes contenaient des phrases. Ils sont nettoyés à la mise à jour, et le fichier est réécrit : les anciens textes ne restent pas sur le disque.
 
@@ -178,6 +178,8 @@ Si l'astuce aide, le chiffre « depuis » devrait être plus bas que le chiffr
 
 **Un groupe de comparaison** : les fautes de frappe. Elles ne reçoivent jamais d'astuce. On les coupe au même moment, quand elles atteignent le même seuil (3 fautes en 7 jours). Si les fautes de frappe baissent autant que les fautes signalées, ce n'est sans doute pas l'astuce qui a joué.
 
+**Les règles témoins (bêta 2, à partir de la version 0.9.0)** : au premier signalement d'une notion, Grammaria tire au sort son groupe, une fois pour toutes. La moitié des notions est **travaillée** tout de suite (astuces, choix, révisions). L'autre moitié est **différée** : pendant 21 jours, la faute reste corrigée et comptée, mais sans astuce ni question. Le tirage dépend seulement du numéro de participant et de la notion : il est reproductible. On compare ensuite, **chez la même personne**, l'évolution des notions travaillées et des notions différées sur ces 21 jours. Le collecteur calcule l'écart entre les deux groupes et une fourchette à 95 % (rééchantillonnage). Actif par défaut sur le bureau, coupé sur le serveur (voir [Configuration](/docs/exploiter/configuration/#règles-témoins)).
+
 **Un volume minimal** : une faute n'est chiffrée qu'avec au moins **3 textes et 400 mots** avant la première astuce, et **5 textes et 1 000 mots** depuis. En dessous, un « zéro faute » ne voudrait rien dire.
 
 **Deux indicateurs en appui** :
@@ -191,7 +193,7 @@ Ces réglages sont dans le code, à un seul endroit ([`reglages.ts`](https://git
 
 - **Ce n'est pas une preuve.** Il n'y a aucun test statistique, seulement des chiffres et leurs volumes.
 - **Peu de participants.** Quelques collègues, pas des centaines.
-- **Des volontaires, pas de tirage au sort.** Ceux qui acceptent de tester ne ressemblent pas forcément à tout le monde. Et personne n'est placé au hasard dans un groupe « sans astuce ».
+- **Des volontaires, pas de tirage au sort.** Ceux qui acceptent de tester ne ressemblent pas forcément à tout le monde. Hors règles témoins, personne n'est placé au hasard dans un groupe « sans astuce » ; les règles témoins tirent au sort des notions, pas des personnes.
 - **Le retour à la normale.** Une faute qui vient de revenir trois fois en une semaine revient souvent moins ensuite, astuce ou pas : c'était peut-être une mauvaise semaine. La comparaison avec les fautes de frappe n'en tient compte **qu'en partie** : ce sont des fautes d'une autre nature.
 - **Seules comptent les fautes vues par Grammaria.** Ce que le testeur écrit sans passer par Grammaria n'est pas mesuré.
 - **La période « avant » est courte par construction.** L'astuce arrive dès que la faute revient 3 fois en 7 jours : la période « avant » dure souvent quelques jours seulement.
@@ -210,14 +212,15 @@ Le bouton **Exporter mes résultats** produit un seul fichier, nommé `grammaria
 
 Il contient :
 
-- `format` et `version` : le nom et la version du format (`grammaria-beta`, 1).
+- `format` et `version` : le nom et la version du format (`grammaria-beta`, 2 depuis la version 0.9.0 ; la collecte lit aussi la version 1).
 - `application` : la version de Grammaria, par exemple `0.5.0`.
 - `plateforme` : `bureau` ou `serveur`.
 - `participant` : un numéro tiré au hasard (voir plus bas).
 - `seuils` : les réglages en vigueur, c'est-à-dire les seuils des astuces et ceux de la mesure. Les mêmes pour tout le monde, sauf changement de version.
 - `semaines` : pour chaque semaine, le nombre de textes, de mots et de fautes.
-- `regles` : pour chaque faute suivie et pour les fautes de frappe, l'identifiant de la règle (par exemple `PAIRE:a/à`), sa catégorie, son état, les textes, mots et fautes avant et depuis la première astuce, le nombre d'astuces et de choix, les bonnes et mauvaises réponses, les rechutes.
+- `regles` : pour chaque faute suivie et pour les fautes de frappe, l'identifiant de la notion (par exemple `PAIRE:a/à` ou `PARTICIPE_AVOIR`), sa catégorie, son état, les textes, mots et fautes avant et depuis la première astuce, le nombre d'astuces et de choix, les bonnes et mauvaises réponses, les rechutes.
 - `synthese` : les mêmes chiffres additionnés.
+- `temoins` (si les règles témoins sont actives) : pour chaque notion signalée, son groupe (`travaillee` ou `differee`), la semaine du signalement, et les textes, mots et fautes avant le signalement et dans les 21 jours qui suivent.
 
 **Il ne contient pas** : aucun texte, aucun mot, aucune correction, aucun libellé de règle, aucun nom, aucune information sur la machine (ni nom d'ordinateur, ni chemin, ni système). **Aucune date** : le temps est compté en semaines depuis le premier texte corrigé (semaine 0, 1, 2…).
 
@@ -225,7 +228,7 @@ Le format est vérifié de façon stricte, à l'export comme à la collecte : u
 
 ### Le numéro de participant
 
-Il est tiré au hasard au premier export. Il ne dérive ni de la machine, ni de la personne. Il sert à une seule chose : reconnaître deux exports du même testeur (par exemple à mi-parcours et à la fin). Il est effacé avec le journal.
+Il est tiré au hasard à la création du journal. Il ne dérive ni de la machine, ni de la personne. Il sert à reconnaître deux exports du même testeur (par exemple à mi-parcours et à la fin), et au tirage des règles témoins. Il est effacé avec le journal.
 
 Soyons honnêtes : c'est un **pseudonyme**, pas un anonymat complet. La personne qui reçoit le fichier sait qui le lui a envoyé. Elle voit aussi combien vous avez écrit chaque semaine. La synthèse, elle, ne cite que les 8 premiers caractères du numéro.
 
