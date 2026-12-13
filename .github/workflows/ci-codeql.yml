@@ -1,13 +1,13 @@
 # SAST CodeQL, suite security-extended (la qualité relève de vp check et clippy).
-# - PR : JavaScript/TypeScript s'il est modifié. Rust (src-tauri et ses
-#   dépendances, long) seulement avec l'étiquette `ci:rust` et du Rust modifié.
+# - PR : chaque langage modifié. Mesuré sur la PR #140 : TypeScript 1 min,
+#   Rust 5 min, sous les 9 min du build Windows (pas de chemin critique allongé).
 # - Hors PR (hebdomadaire, manuel, gate de release.yml) : les deux langages.
 name: ci-codeql
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
@@ -37,7 +37,6 @@ jobs:
         id: diff
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          RUST_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:rust') }}
         run: |
           set -euo pipefail
           if [ -z "${BASE_SHA:-}" ]; then
@@ -46,7 +45,7 @@ jobs:
           files=$(git diff --name-only "$BASE_SHA" HEAD)
           l=()
           grep -qE '\.(ts|tsx|js|mjs|cjs)$|(^|/)package(-lock)?\.json$|ci-codeql\.yml$' <<<"$files" && l+=('"javascript-typescript"')
-          [ "$RUST_LABEL" = true ] && grep -qE '\.rs$|(^|/)Cargo\.(toml|lock)$' <<<"$files" && l+=('"rust"')
+          grep -qE '\.rs$|(^|/)Cargo\.(toml|lock)$' <<<"$files" && l+=('"rust"')
           echo "langues=[$(IFS=,; echo "${l[*]}")]" | tee -a "$GITHUB_OUTPUT"
 
   analyze:
