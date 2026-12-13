@@ -76,12 +76,14 @@ export function Bulle() {
   let message: string | null = null;
   if (selection === null) message = "Aucune sélection à corriger.";
   else if (selection?.etat === "vide")
-    message = "Aucun texte sélectionné : sélectionnez du texte, puis le raccourci.";
+    message =
+      "Aucun texte sélectionné (ou copié sous Wayland) : sélectionnez-en, puis le raccourci.";
   else if (selection?.etat === "permission")
     message =
       "Grammaria a besoin de la permission Accessibilité pour copier la sélection : Réglages Système → Confidentialité et sécurité → Accessibilité, activez Grammaria, puis relancez le raccourci.";
   else if (selection?.etat === "refusee")
     message = `Application non autorisée${selection.application ? ` (${selection.application})` : ""} : autorisez-la dans Paramètres → Applications.`;
+  else if (selection?.etat === "erreur") message = selection.message;
 
   return (
     <div className="h-screen flex flex-col bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700">
@@ -91,6 +93,10 @@ export function Bulle() {
         className="flex items-center justify-between px-4 h-9 border-b border-gray-200/70 dark:border-gray-800/70 text-xs font-semibold"
       >
         Grammaria
+        {/* Wayland sans recollage (#187) : le texte corrigé reste copié. */}
+        {selection?.etat === "texte" && selection.pressePapiers && (
+          <span className="font-normal text-gray-500">Remplacer copie : collez avec Ctrl+V</span>
+        )}
         {/* Hors tabulation : Échap ferme déjà, Tab mène d'abord à Remplacer (#178). */}
         <button
           type="button"

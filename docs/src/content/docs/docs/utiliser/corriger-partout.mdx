@@ -19,7 +19,9 @@ Grammaria doit être lancée, en arrière-plan au moins : le raccourci et les ex
 
 Dans une application autorisée, sélectionnez du texte puis le raccourci. **Remplacer** recolle le texte corrigé à la place de la sélection. Votre presse-papiers est rendu tel qu'il était (texte seulement : une image copiée avant le raccourci est perdue).
 
-- **Linux sous Wayland** : le système ne laisse pas une application lire la sélection d'une autre ni simuler le copier-coller. Le raccourci y est indisponible et la rubrique le dit ; ouvrez une session X11, ou utilisez les extensions, qui ne passent pas par le presse-papiers.
+- **Linux sous Wayland** : le raccourci global n'y existe pas. Liez plutôt la commande `grammaria --corriger` à un raccourci du bureau ; la rubrique **Applications** affiche la commande exacte (chemin de l'AppImage compris). Installez `wl-clipboard`.
+  - **Hyprland** : ajoutez à `hyprland.conf` la ligne `bind = CTRL SHIFT, space, exec, grammaria --corriger`. Surlignez du texte (inutile de copier) puis pressez le raccourci ; les applications autorisées s'appliquent. Avec `wtype` installé, **Remplacer** recolle ; sans lui, collez avec `Ctrl+V` (le texte corrigé reste dans le presse-papiers). Pour que la bulle flotte au lieu d'être pavée : `windowrulev2 = float, title:^(Grammaria - bulle)$` (syntaxe à adapter aux versions récentes de Hyprland).
+  - **GNOME, KDE** : raccourci personnalisé dans les paramètres du clavier. Copiez le texte (`Ctrl+C`), pressez le raccourci : la bulle corrige le presse-papiers, **Remplacer** y met le texte corrigé (collez avec `Ctrl+V`), **Ignorer** n'y touche pas. La fenêtre active n'étant pas lisible, presser le raccourci vaut accord.
 - **macOS** : le raccourci demande la permission Accessibilité, voir [macOS](/docs/demarrer/application-bureau/#macos).
 
 ## Extensions Firefox et Chromium

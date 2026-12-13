@@ -10,7 +10,9 @@
 //!   plan (si elle est autorisée), l'ouvre dans la bulle (#161), recolle le
 //!   texte accepté puis rend le presse-papiers d'origine. Le texte ne quitte
 //!   pas la machine (hors modèle choisi par l'utilisateur) et n'est jamais
-//!   écrit dans un journal. Sous Wayland, le raccourci n'est pas disponible.
+//!   écrit dans un journal.
+//! - Wayland (#187) : pas de raccourci global ; `grammaria --corriger`, lié à un
+//!   raccourci du bureau, lance la même capture (voir `wayland.rs`).
 //!
 //! Les réglages sont dans `integration.json`, à côté de `settings.json`.
 
@@ -34,10 +36,13 @@ use capture::{capturer, Capture, Source};
 
 mod bulle; // Fenêtre de la bulle (#161).
 mod capture; // Copie de la sélection et presse-papiers (#160).
+mod wayland; // Capture sous Wayland (#187).
 
 pub const FICHIER: &str = "integration.json";
 /// Argument du lancement avec la session : la fenêtre reste cachée.
 pub const ARG_ARRIERE_PLAN: &str = "--arriere-plan";
+/// Argument qui lance la capture, relayé à l'instance ouverte (#187).
+pub const ARG_CORRIGER: &str = "--corriger";
 const ICONE: &str = "grammaria";
 
 /// Réglages d'intégration, tous coupés par défaut.
@@ -55,21 +60,53 @@ pub struct Reglages {
 }
 
 /// Ce que le raccourci a trouvé, lu par la bulle. `Permission` : macOS sans la
-/// permission Accessibilité (le système vient de la demander).
+/// permission Accessibilité (le système vient de la demander). `presse_papiers` :
+/// Remplacer laisse le texte corrigé copié, à coller avec Ctrl+V (Wayland, #187).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "etat", rename_all = "camelCase")]
 pub enum Selection {
-    Texte { texte: String },
+    #[serde(rename_all = "camelCase")]
+    Texte {
+        texte: String,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        presse_papiers: bool,
+    },
     Vide,
-    Refusee { application: String },
+    Refusee {
+        application: String,
+    },
     Permission,
+    Erreur {
+        message: String,
+    },
 }
 
 /// Vrai sous Wayland : ni raccourci global ni copier-coller simulé.
 pub fn wayland() -> bool {
-    cfg!(target_os = "linux")
-        && (std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t == "wayland")
-            || std::env::var_os("WAYLAND_DISPLAY").is_some())
+    wayland::Session::lire() != wayland::Session::Native
+}
+
+/// `grammaria --corriger` relayé par single-instance (#187) : vrai s'il est traité.
+pub fn relayer(app: &AppHandle, args: &[String]) -> bool {
+    let corriger = args.iter().any(|a| a == ARG_CORRIGER);
+    if corriger {
+        let app = app.clone();
+        std::thread::spawn(move || capturer(&app));
+    }
+    corriger
+}
+
+/// Lancée par `--corriger` : capture avant d'ouvrir la fenêtre principale (qui
+/// prendrait le focus), puis bulle une fois l'application prête.
+pub fn corriger_au_demarrage(app: &AppHandle) {
+    if std::env::args().any(|a| a == ARG_CORRIGER) {
+        let capture = capture::lire(app);
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            capture::ouvrir(&app, capture, None);
+        });
+    }
 }
 
 pub struct Integration {
@@ -135,10 +172,13 @@ pub fn plugin_raccourci() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-/// Vrai si Grammaria a été lancée avec la session : la fenêtre reste cachée.
+/// Vrai si Grammaria a été lancée avec la session, ou par `--corriger` (#187 :
+/// seule la bulle s'ouvre ; relancer Grammaria montre la fenêtre).
 pub fn lance_en_arriere_plan(app: &AppHandle) -> bool {
-    std::env::args().any(|a| a == ARG_ARRIERE_PLAN)
-        && app.state::<Integration>().reglages().arriere_plan
+    let args: Vec<String> = std::env::args().collect();
+    args.iter().any(|a| a == ARG_CORRIGER)
+        || args.iter().any(|a| a == ARG_ARRIERE_PLAN)
+            && app.state::<Integration>().reglages().arriere_plan
 }
 
 /// Fermer la fenêtre principale la cache quand l'arrière-plan est actif.
@@ -243,7 +283,11 @@ pub fn depuis_extension(app: &AppHandle, requete: Requete) -> Reponse {
         return Reponse::refus(Motif::Vide);
     }
     let (canal, reception) = std::sync::mpsc::channel();
-    let (selection, source) = (Selection::Texte { texte }, Source::Extension(canal));
+    let selection = Selection::Texte {
+        texte,
+        presse_papiers: false,
+    };
+    let source = Source::Extension(canal);
     let point = rect.map(|r| (r.x, r.y + r.hauteur));
     capture::ouvrir(app, Capture { selection, source }, point);
     let accepte = reception.recv().ok().flatten();
@@ -323,10 +367,22 @@ pub fn integration_ajuster(fenetre: WebviewWindow, hauteur: f64) -> Result<(), S
         .map_err(|e| e.to_string())
 }
 
-/// Vrai sous Wayland : la rubrique Applications l'explique.
+/// Sous Wayland (#187), ce que la rubrique Applications explique ; None ailleurs.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Wayland {
+    hyprland: bool,
+    /// Commande à lier à un raccourci du bureau.
+    commande: String,
+}
+
 #[tauri::command]
-pub fn integration_wayland() -> bool {
-    wayland()
+pub fn integration_wayland() -> Option<Wayland> {
+    let session = wayland::Session::lire();
+    let appimage = std::env::var("APPIMAGE").ok();
+    (session != wayland::Session::Native).then(|| Wayland {
+        hyprland: session == wayland::Session::Hyprland,
+        commande: wayland::commande_corriger(appimage.as_deref()),
+    })
 }
 
 /// Applications installées, suggérées d'abord.
@@ -354,9 +410,19 @@ mod tests {
     fn la_selection_se_lit_en_json_sans_journal() {
         let texte = serde_json::to_string(&Selection::Texte {
             texte: "Ils on fini.".into(),
+            presse_papiers: false,
         })
         .unwrap();
         assert_eq!(texte, r#"{"etat":"texte","texte":"Ils on fini."}"#);
+        let copie = serde_json::to_string(&Selection::Texte {
+            texte: "a".into(),
+            presse_papiers: true,
+        })
+        .unwrap();
+        assert_eq!(
+            copie,
+            r#"{"etat":"texte","texte":"a","pressePapiers":true}"#
+        );
         let refus = serde_json::to_string(&Selection::Refusee {
             application: "gedit".into(),
         })
@@ -367,6 +433,7 @@ mod tests {
             include_str!("mod.rs"),
             include_str!("capture.rs"),
             include_str!("bulle.rs"),
+            include_str!("wayland.rs"),
             include_str!("../natif.rs"),
         ]
         .concat();
