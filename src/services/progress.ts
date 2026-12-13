@@ -5,11 +5,12 @@ import {
   texteExport,
   validerExport,
 } from "../analysis/progression/export";
+import type { EffetParNotion } from "../analysis/progression/effet";
 import type { Mesure } from "../analysis/progression/mesure";
 import { apiTauri, messageErreur } from "../desktop/tauri";
 
-/** Réponse de `GET /api/progress` : l'écran, et la mesure « avant / depuis » (issue #33). */
-export type Progression = ProgressionBase & { mesure: Mesure };
+/** Réponse de `GET /api/progress` : l'écran, la mesure « avant / depuis » (#33) et l'effet par notion (#113, null sans témoins). */
+export type Progression = ProgressionBase & { mesure: Mesure; effet: EffetParNotion | null };
 
 /** Tout l'écran « Progression » en une seule requête. */
 export async function fetchProgress(signal?: AbortSignal): Promise<Progression> {

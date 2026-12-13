@@ -5,6 +5,7 @@ import { useChargement } from "../../hooks/useChargement";
 import { fetchProgress, type Progression } from "../../services/progress";
 import { nombre } from "../../utils/format";
 import { WeeklyChart } from "./charts";
+import { EffetParNotion } from "./EffetParNotion";
 import { MesureAstuces } from "./MesureAstuces";
 import { depuis, Maitrise, note, Regles, ReglesFrequentes } from "./sections";
 import { boutonPrincipal, card, cardHint, cardTitle, discret } from "./styles";
@@ -264,6 +265,8 @@ function Contenu({ data, badges }: { data: Progression; badges?: React.ReactNode
       <Regles data={data} />
 
       <ReglesFrequentes data={data} />
+
+      {data.effet && <EffetParNotion effet={data.effet} />}
 
       <MesureAstuces mesure={data.mesure} />
 

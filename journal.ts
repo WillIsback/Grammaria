@@ -59,15 +59,18 @@ import {
   type Plateforme,
   validerExport,
 } from "./src/analysis/progression/export.ts";
+import { type EffetParNotion, effetParNotion } from "./src/analysis/progression/effet.ts";
 import {
   calculerMesure,
   type EntreeMesure,
   type Mesure,
 } from "./src/analysis/progression/mesure.ts";
+import { mesurerTemoins } from "./src/analysis/progression/temoins.ts";
 import { choisirTendance, type TendanceRegle } from "./src/analysis/progression/tendance.ts";
 import type { RuleState } from "./src/analysis/regles/cycle.ts";
 import type { QuestionRevision } from "./src/analysis/regles/revision.ts";
 import { JOUR_MS } from "./src/analysis/regles/seuils.ts";
+import { temoinsActifs } from "./src/analysis/regles/temoins.ts";
 import { noteSur20 } from "./src/analysis/score.ts";
 import type { WeekSummary } from "./src/types.ts";
 
@@ -472,7 +475,7 @@ export class Journal {
   /**
    * Tendance favorable de l'une des règles `ruleKeys`, à afficher avant la
    * note (issue #63) ; null si aucune ne progresse de façon mesurable. Même
-   * calcul que la section « Ce que changent les astuces » de l'écran Progression.
+   * calcul que la mesure « avant / depuis » de l'écran Progression.
    */
   async trend(ruleKeys: string[]): Promise<TendanceRegle | null> {
     if (ruleKeys.length === 0) return null;
@@ -486,27 +489,36 @@ export class Journal {
   }
 
   /** Écran « Progression » : tout est calculé par `src/analysis/progression/`. */
-  async progress(now: number = Date.now()): Promise<Progression & { mesure: Mesure }> {
-    const [texts, faults, states, dernieres, emplois, ...mesure] = await this.driver.readMany([
-      REQUETE_TEXTES,
-      // Seules les fautes comptées des semaines affichées servent.
-      {
-        sql: `SELECT created_at AS at, rule_key AS ruleKey, ${SELECT_LIBELLE} AS label,
+  async progress(
+    now: number = Date.now(),
+  ): Promise<Progression & { mesure: Mesure; effet: EffetParNotion | null }> {
+    const [texts, faults, states, dernieres, emplois, graine, ...mesure] =
+      await this.driver.readMany([
+        REQUETE_TEXTES,
+        // Seules les fautes comptées des semaines affichées servent.
+        {
+          sql: `SELECT created_at AS at, rule_key AS ruleKey, ${SELECT_LIBELLE} AS label,
                      category_name AS categoryName
               FROM faults WHERE counted = 1 AND created_at >= ? ORDER BY created_at`,
-        params: [debutPremiereSemaine(now)],
-      },
-      ...REQUETES_LISTE,
-      ...REQUETES_MESURE,
-    ]);
+          params: [debutPremiereSemaine(now)],
+        },
+        ...REQUETES_LISTE,
+        { sql: "SELECT id FROM beta_participant LIMIT 1" },
+        ...REQUETES_MESURE,
+      ]);
     const rules = vueReglesLues([states, dernieres, emplois]);
+    // L'état des règles porte ici leur libellé, pour l'écran (jamais exporté).
+    const entree = entreeMesure(texts, mesure, rules);
+    const m = calculerMesure(entree);
+    const id = (graine as { id: string }[])[0]?.id;
     return {
       ...calculerProgression(
         { texts: texts as LigneTexte[], faults: faults as LigneFaute[], rules },
         now,
       ),
-      // L'état des règles porte ici leur libellé, pour l'écran (jamais exporté).
-      mesure: calculerMesure(entreeMesure(texts, mesure, rules)),
+      mesure: m,
+      // Effet par notion (#113) : seulement quand les règles témoins sont actives.
+      effet: temoinsActifs() && id ? effetParNotion(m, mesurerTemoins(entree), id) : null,
     };
   }
 
