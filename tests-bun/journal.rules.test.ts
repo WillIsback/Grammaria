@@ -4,6 +4,8 @@ import { type Journal, SCHEMA_VERSION } from "../journal.ts";
 import { analyze } from "../src/analysis/analyze.ts";
 import { FICHES } from "../src/analysis/fiches.ts";
 import { SEUILS } from "../src/analysis/regles/seuils.ts";
+import { activerTemoins, groupeDe } from "../src/analysis/regles/temoins.ts";
+import { NOTIONS_TSV } from "../src/analysis/notions.data.ts";
 import {
   avecBase,
   corriger,
@@ -367,7 +369,7 @@ describe("Journal — cycle de vie des règles", () => {
     expect(await journal.rules()).toEqual([]);
     // La faute reste journalisée et comptée dans la note.
     expect((await journal.summary(30, jour(4))).rules[0]).toMatchObject({
-      ruleKey: "FR_SPELLING_RULE",
+      ruleKey: "ORTHOGRAPHE",
       count: 4,
     });
   });
@@ -875,6 +877,132 @@ describe("Journal — question de révision (issue #62)", () => {
     // La faute est comptée quand même.
     expect(await regle(journal)).toMatchObject({
       occurrences: SEUILS.signalementOccurrences + 1,
+    });
+  });
+});
+
+describe("Journal — règles témoins (#93)", () => {
+  /** Journal dont la graine range « on / ont » dans `groupe`. */
+  async function journalOu(groupe: "travaillee" | "differee"): Promise<Journal> {
+    for (;;) {
+      const journal = await ouvrirJournal(":memory:");
+      const { participant } = await journal.exportBeta({
+        application: "0.9.0",
+        plateforme: "serveur",
+      });
+      if (groupeDe(ON, participant) === groupe) return journal;
+    }
+  }
+  const signaler = async (journal: Journal) => {
+    let dernier = null;
+    for (let i = 0; i < SEUILS.signalementOccurrences; i++)
+      dernier = await corriger(journal, FAUTE_ON, jour(0) + i * 1000);
+    return dernier!.intervention;
+  };
+  const du = jour(SEUILS.revisionIntervalleJours) + 3_600_000;
+
+  it("une règle différée ne reçoit ni astuce ni révision ; une règle travaillée, si", async () => {
+    activerTemoins(true);
+    try {
+      const differee = await journalOu("differee");
+      expect(await signaler(differee)).toBeNull();
+      expect(await differee.revision(du)).toBeNull();
+      expect(await regle(differee)).toMatchObject({ state: "signalee" });
+
+      const travaillee = await journalOu("travaillee");
+      expect(await signaler(travaillee)).toMatchObject({ type: "astuce", ruleKey: ON });
+    } finally {
+      activerTemoins(false);
+    }
+  });
+
+  it("tirage coupé : la règle différée est traitée comme les autres", async () => {
+    expect(await signaler(await journalOu("differee"))).toMatchObject({ type: "astuce" });
+  });
+});
+
+describe("Notions (#86)", () => {
+  it("la table copiée dans Grammaria est celle du moteur construit", async () => {
+    const moteur = await Bun.file(
+      new URL("../moteur/data/grammaria/notions.tsv", import.meta.url),
+    ).text();
+    expect(NOTIONS_TSV).toBe(moteur);
+  });
+});
+
+describe("Journal — migration v3 → v4 : les règles passent à leur notion (#87)", () => {
+  /** Journal 0.5 à 0.8 : clés de règle du moteur, fiches de confusion, états et historique. */
+  async function baseV3(path: string): Promise<void> {
+    await (await ouvrirJournal(path)).close();
+    const db = new Database(path);
+    const faute = db.query(
+      `INSERT INTO faults (text_id, created_at, rule_key, source, category_id, category_name,
+         issue_type, counted) VALUES (?, ?, ?, 'lt', ?, 'x', 'grammar', 1)`,
+    );
+    const cles: [string, string][] = [
+      ["D_N", "AGREEMENT"],
+      ["AGREEMENT_POSTPONED_ADJ", "AGREEMENT"],
+      ["ACCORD_R_PERS_VERBE", "CAT_GRAMMAIRE"],
+      ["PAIRE:a/à", "CONFUSION"],
+      ["REGLE_INCONNUE", "CAT_PLEONASMES"],
+    ];
+    for (let i = 0; i < 10; i++) {
+      const { lastInsertRowid } = db
+        .query(
+          "INSERT INTO texts (created_at, word_count, fault_count, unclassified_count, score) VALUES (?, 100, 5, 0, 15)",
+        )
+        .run(jour(i));
+      for (const [cle, cat] of cles) faute.run(lastInsertRowid, jour(i), cle, cat);
+    }
+    const etat = db.query(
+      `INSERT INTO rule_states (rule_key, state, state_since, occurrences, first_fault_at,
+         last_fault_at, tips_shown, relapses) VALUES (?, ?, ?, 10, ?, ?, ?, 0)`,
+    );
+    etat.run("D_N", "travaillee", jour(5), jour(0), jour(9), 2);
+    etat.run("AGREEMENT_POSTPONED_ADJ", "signalee", jour(2), jour(1), jour(8), 1);
+    etat.run("PAIRE:a/à", "signalee", jour(3), jour(0), jour(9), 1);
+    db.query("INSERT INTO rule_events (rule_key, created_at, type) VALUES (?, ?, 'astuce')").run(
+      "D_N",
+      jour(5),
+    );
+    db.query("INSERT INTO rule_labels VALUES ('D_N', 'Accord du nom')").run();
+    db.exec("PRAGMA user_version = 3");
+    db.close();
+  }
+
+  it("fusionne les règles d'une même notion et garde tout l'historique", async () => {
+    await avecBase(async (path) => {
+      await baseV3(path);
+      const journal = await ouvrirJournal(path);
+      const regles = await journal.rules();
+      expect(regles.map((r) => [r.ruleKey, r.state, r.occurrences, r.tipsShown])).toEqual([
+        ["GROUPE_NOMINAL", "travaillee", 20, 3],
+        ["PAIRE:a/à", "signalee", 10, 1],
+      ]);
+      const resume = await journal.summary(365, jour(10));
+      expect(Object.fromEntries(resume.rules.map((r) => [r.ruleKey, r.count]))).toEqual({
+        GROUPE_NOMINAL: 20,
+        ACCORD_SUJET_VERBE: 10,
+        "PAIRE:a/à": 10,
+        PLEONASMES: 10,
+      });
+      expect(resume.rules.find((r) => r.ruleKey === "GROUPE_NOMINAL")?.label).toBe(
+        FICHES.GROUPE_NOMINAL.titre,
+      );
+      await journal.close();
+
+      const db = new Database(path, { readonly: true });
+      expect(db.query("SELECT rule_key FROM rule_events").all()).toEqual([
+        { rule_key: "GROUPE_NOMINAL" },
+      ]);
+      expect(db.query("SELECT COUNT(*) AS n FROM faults").get()).toEqual({ n: 50 });
+      expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: SCHEMA_VERSION });
+      db.close();
+
+      // Rouvrir ne refait rien.
+      const encore = await ouvrirJournal(path);
+      expect((await encore.rules()).map((r) => r.ruleKey)).toEqual(["GROUPE_NOMINAL", "PAIRE:a/à"]);
+      await encore.close();
     });
   });
 });

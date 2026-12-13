@@ -11,6 +11,7 @@ import type { FragmentModele, ModeleDeps } from "./api/deps.ts";
 import { config } from "./config.ts";
 import { GrammarChecker } from "./grammar.ts";
 import { activerTurbo } from "./src/analysis/regles/seuils.ts";
+import { activerTemoins } from "./src/analysis/regles/temoins.ts";
 import { avecEnTetesSecurite, cheminStatique } from "./statique.ts";
 import { Journal } from "./journal.ts";
 import { ouvrirPiloteBun } from "./journal.driver.bun.ts";
@@ -26,6 +27,7 @@ import { downstreamHeaders, upstreamHeaders } from "./src/utils/upstream.ts";
  */
 
 activerTurbo(config.turboMinutes || null);
+activerTemoins(config.temoins);
 
 const DIST_DIR = resolve(config.distDir || join(import.meta.dir, "dist"));
 

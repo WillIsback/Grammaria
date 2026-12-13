@@ -18,6 +18,8 @@ export const config = {
   corsOrigins: (process.env.CORS_ORIGIN ?? "").split(",").filter(Boolean),
   /** Mode turbo (#123) : durée d'un « jour » des seuils, en minutes ; absent : jours réels. */
   turboMinutes: Number(process.env.GRAMMARIA_TURBO_MINUTES ?? 0),
+  /** Règles témoins (#93) : tirage travaillée / différée, coupé par défaut sur le serveur. */
+  temoins: process.env.GRAMMARIA_TEMOINS === "1",
   /** Corrections et analyses par minute et par adresse IP (#124) ; 0 : sans limite. */
   limiteParMinute: Number(process.env.GRAMMARIA_LIMITE_PAR_MINUTE ?? 30),
   otelEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "",

@@ -64,17 +64,15 @@ describe("phrases de révision du futur ou conditionnel (issue #73)", () => {
   });
 });
 
-/** Règles du moteur dotées d'une fiche et de questions de révision (issue #74). */
+/** Notions du moteur (#86) dotées d'une fiche et de questions de révision (issue #74). */
 const REGLES_MOTEUR = [
-  "ACCORD_R_PERS_VERBE",
-  "D_N",
-  "AGREEMENT_POSTPONED_ADJ",
   "ACCORD_SUJET_VERBE",
-  "QUE_AVOIR",
-  "P_V_PAS",
-  "ETRE_VPPA_OU_ADJ",
-  "PRONSUJ_NONVERBE",
-  "AGREEMENT_TOUT_LE",
+  "GROUPE_NOMINAL",
+  "PARTICIPE_AVOIR",
+  "NEGATION",
+  "PARTICIPE_ETRE",
+  "VERBE_CONJUGUE",
+  "ACCORD_TOUT",
 ];
 
 describe("fiches et révisions des règles du moteur (issue #74)", () => {

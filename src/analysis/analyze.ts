@@ -2,6 +2,7 @@ import type { LTMatch } from "../types";
 import { ACCORD_MESSAGE, ACCORD_RULE_KEY, detecterAccord } from "./accord";
 import { countWords, diffHunks, type Hunk } from "./diff";
 import { detecterConfusion, FICHES, ficheDe, type Fiche } from "./fiches";
+import { libelleNotion, NOTION_AUTRE, notionDe } from "./notions";
 import { noteSur20 } from "./score";
 
 interface Fault {
@@ -116,8 +117,6 @@ export function regleParMot(id: string): string | null {
  */
 const RE_ID_REGLE = /^[A-Z0-9_]{1,80}(\[[0-9]{1,6}\])?$/;
 const RE_ID_CATEGORIE = /^[A-Z0-9_]{0,64}$/;
-/** Un libellé de règle (description fixe du moteur) est court ; on le plafonne. */
-const LIBELLE_MAX = 120;
 const CATEGORIE_NOM_MAX = 80;
 // Caractères de contrôle C0 (hors tab/retours), DEL et C1.
 // oxlint-disable-next-line no-control-regex -- on les retire volontairement
@@ -128,19 +127,17 @@ function libelleFixe(valeur: string | undefined, max: number): string {
   return (valeur ?? "").replace(CONTROLES, "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-/** Clé et libellé fixes d'une règle du moteur (voir `REGLES_PAR_MOT`). */
+/**
+ * Clé et libellé fixes d'une règle du moteur : sa notion pédagogique (#86) et
+ * le libellé de la notion. Un identifiant non conforme (détection forgée) ou
+ * une catégorie non conforme ne disent rien de plus : la règle tombe dans la
+ * notion de son identifiant seul, ou dans « Autre ».
+ */
 export function regleDuMoteur(rule: LTMatch["rule"]): { ruleKey: string; label: string } {
-  const parMot = regleParMot(rule.id);
-  if (parMot) return { ruleKey: parMot, label: REGLES_PAR_MOT[parMot] };
-  // Identifiant non conforme à celui d'une règle du moteur : détection forgée,
-  // ramenée à une clé et un libellé neutres (aucun texte libre stocké).
-  if (!RE_ID_REGLE.test(rule.id)) return { ruleKey: "AUTRE", label: "Autre" };
-  // La description est un attribut fixe de la règle, contrairement au message ;
-  // elle est tout de même nettoyée et bornée avant d'entrer dans le journal.
-  return {
-    ruleKey: rule.id,
-    label: libelleFixe(rule.description || rule.category?.name || rule.id, LIBELLE_MAX),
-  };
+  const valide = RE_ID_REGLE.test(rule.id);
+  const categorie = RE_ID_CATEGORIE.test(rule.category?.id ?? "") ? (rule.category?.id ?? "") : "";
+  const ruleKey = valide ? notionDe(rule.id, categorie) : NOTION_AUTRE;
+  return { ruleKey, label: libelleNotion(ruleKey) ?? "Autre" };
 }
 
 /** Catégorie fixe d'une détection, validée avant stockage (issue #41). */

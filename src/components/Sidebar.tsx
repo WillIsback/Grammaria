@@ -1,10 +1,9 @@
 import type React from "react";
 import { useState } from "react";
-import { isDesktopApp } from "../services/appUpdate";
 import { purgeJournal } from "../services/journal";
 import type { CorrectionMode, CorrectionSettings } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { CHECK_PATH, CloseButton, Icon } from "./Icon";
+import { CloseButton } from "./Icon";
 
 interface Props {
   settings: CorrectionSettings;
@@ -53,10 +52,6 @@ export function Sidebar({ settings, setSettings, open, onClose, onPurged, hidden
     setSettings({ ...settings, mode: newMode });
   };
 
-  const handleSettingChange = (setting: keyof CorrectionSettings, value: boolean) => {
-    setSettings({ ...settings, [setting]: value });
-  };
-
   const handleKeyDown = (index: number, e: React.KeyboardEvent) => {
     switch (e.key) {
       case "ArrowRight":
@@ -79,26 +74,6 @@ export function Sidebar({ settings, setSettings, open, onClose, onPurged, hidden
       }
     }
   };
-
-  const checkbox = (checked: boolean) => (
-    <div className="relative shrink-0">
-      <div
-        className={`w-[18px] h-[18px] rounded-md border-2 flex items-center justify-center transition-all duration-150
-          ${
-            checked
-              ? "border-brand-500 bg-brand-500"
-              : "border-gray-300 dark:border-gray-600 bg-transparent"
-          }`}
-      >
-        <Icon
-          className={`w-3 h-3 text-white transition-opacity ${checked ? "opacity-100" : "opacity-0"}`}
-          strokeWidth={3}
-        >
-          <path d={CHECK_PATH} />
-        </Icon>
-      </div>
-    </div>
-  );
 
   return (
     <>
@@ -173,76 +148,9 @@ export function Sidebar({ settings, setSettings, open, onClose, onPurged, hidden
           </div>
         </div>
 
-        <div className="mb-6">
-          <h2 className={sectionTitle}>Corrections</h2>
-
-          <div className="space-y-0.5">
-            {[
-              { key: "fixGrammar" as const, label: "Grammaire" },
-              { key: "fixSpelling" as const, label: "Orthographe" },
-              { key: "fixSyntax" as const, label: "Syntaxe" },
-              { key: "fixStyle" as const, label: "Style" },
-            ].map(({ key, label }) => (
-              <label
-                key={key}
-                className="flex items-center gap-2.5 px-3 py-2 rounded-xl cursor-pointer
-                  hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
-              >
-                <input
-                  type="checkbox"
-                  checked={settings[key]}
-                  onChange={(e) => handleSettingChange(key, e.target.checked)}
-                  className="peer sr-only"
-                />
-                {checkbox(settings[key])}
-                <span className="text-sm text-gray-700 dark:text-gray-300">{label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-
-        <div className="mb-6">
-          <h2 className={sectionTitle}>Apprentissage</h2>
-          <label
-            className="flex items-start gap-2.5 px-3 py-2 rounded-xl cursor-pointer
-              hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
-          >
-            <input
-              type="checkbox"
-              checked={settings.revisionQuestion !== false}
-              onChange={(e) => handleSettingChange("revisionQuestion", e.target.checked)}
-              className="peer sr-only"
-            />
-            {checkbox(settings.revisionQuestion !== false)}
-            <span className="text-sm text-gray-700 dark:text-gray-300">
-              Question de révision
-              <span className="block text-xs text-gray-500 dark:text-gray-400">
-                Une question courte sur une faute récurrente, pendant que le texte se corrige.
-              </span>
-            </span>
-          </label>
-          {isDesktopApp() && (
-            <label
-              className="flex items-start gap-2.5 px-3 py-2 rounded-xl cursor-pointer
-                hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
-            >
-              <input
-                type="checkbox"
-                checked={settings.turbo === true}
-                onChange={(e) => handleSettingChange("turbo", e.target.checked)}
-                className="peer sr-only"
-              />
-              {checkbox(settings.turbo === true)}
-              <span className="text-sm text-gray-700 dark:text-gray-300">
-                Mode turbo
-                <span className="block text-xs text-gray-500 dark:text-gray-400">
-                  Démonstration : un jour d'apprentissage dure une minute. Fausse la Progression ;
-                  effacez le journal ensuite. L'export de la bêta est bloqué.
-                </span>
-              </span>
-            </label>
-          )}
-        </div>
+        <p className="mb-6 px-3 text-xs text-gray-500 dark:text-gray-400">
+          Corrections et apprentissage : menu Paramètres.
+        </p>
 
         <div className="mt-5 pt-5 border-t border-gray-200/70 dark:border-gray-800/70">
           <h2 className={sectionTitle}>Journal des fautes</h2>

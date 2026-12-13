@@ -138,46 +138,38 @@ export const FICHES: Record<string, Fiche> = {
       "Mettez « un » ou « le » devant le mot. Si la phrase reste correcte, écrivez le nom en -ail, -eil ou -euil (« un travail », « un conseil »), car c'est une chose ; sinon écrivez le verbe, qui double le l : « je travaille », « ils travaillent », « j'ai travaillé ».",
   },
 
-  // Règles du moteur (issue #74), choisies sur le corpus de test.
-  ACCORD_R_PERS_VERBE: {
-    titre: "Accord du verbe avec je, tu, il…",
-    astuce:
-      "Regardez le pronom juste avant le verbe : « tu » appelle un -s, « ils » ou « elles » un -nt ; « il », « elle », « on » ou « ça » n'en prennent pas.",
-  },
-  D_N: {
-    titre: "Accord du nom avec son déterminant",
-    astuce:
-      "Regardez le petit mot devant le nom : « les », « des », « ces », « plusieurs » demandent un nom au pluriel.",
-  },
-  AGREEMENT_POSTPONED_ADJ: {
-    titre: "Accord de l'adjectif après le nom",
-    astuce: "L'adjectif prend le genre et le nombre du nom qu'il suit : une mise à jour gratuite.",
-  },
+  // Notions du moteur (issues #74 et #86) : la clé est la notion de grammaria-rc.
   ACCORD_SUJET_VERBE: {
     titre: "Accord du verbe avec son sujet",
-    astuce: "Remplacez le sujet par « il » ou « ils » : le verbe s'accorde comme avec ce pronom.",
+    astuce:
+      "Remplacez le sujet par « il » ou « ils » : le verbe s'accorde comme avec ce pronom. Après « tu », un -s ; après « ils » ou « elles », un -nt.",
   },
-  QUE_AVOIR: {
-    titre: "Participe passé avec avoir, après « que »",
+  GROUPE_NOMINAL: {
+    titre: "Accords dans le groupe nominal",
+    astuce:
+      "Le nom et l'adjectif prennent le genre et le nombre du déterminant : « les », « des », « ces », « plusieurs » demandent le pluriel (plusieurs réclamations, une mise à jour gratuite).",
+  },
+  PARTICIPE_AVOIR: {
+    titre: "Participe passé avec avoir",
     astuce:
       "Avec avoir, le participe s'accorde avec « que » quand celui-ci est placé avant : les documents que vous avez envoyés.",
   },
-  P_V_PAS: {
+  NEGATION: {
     titre: "« Ne » oublié dans une négation",
     astuce:
       "À l'écrit, une négation a deux mots : « ne… pas ». Devant une voyelle, « ne » devient « n' ».",
   },
-  ETRE_VPPA_OU_ADJ: {
+  PARTICIPE_ETRE: {
     titre: "Participe passé avec être",
     astuce: "Avec être, le participe s'accorde avec le sujet : la salle est réservée.",
   },
-  PRONSUJ_NONVERBE: {
-    titre: "Nom écrit à la place du verbe",
+  VERBE_CONJUGUE: {
+    titre: "Verbe conjugué attendu",
     astuce:
       "Remplacez par « je vous envoyais ». Si la phrase reste correcte, écrivez le verbe, « envoie », et non le nom, « envoi ».",
   },
-  AGREEMENT_TOUT_LE: {
-    titre: "Accord de « tout » devant le, la, les",
+  ACCORD_TOUT: {
+    titre: "Accord de « tout »",
     astuce:
       "« Tout » prend le genre et le nombre du nom qui suit : tout le monde, toute l'équipe, tous les dossiers.",
   },

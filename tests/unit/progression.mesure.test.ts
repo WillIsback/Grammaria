@@ -217,20 +217,20 @@ describe("calculerMesure — règles suivies", () => {
 
 describe("calculerMesure — groupe de comparaison", () => {
   it("fautes de frappe : pivot au même critère de signalement (3 fautes en 7 jours)", () => {
-    const frappe = (n: number) => faute(n, "FR_SPELLING_RULE", "TYPOS");
+    const frappe = (n: number) => faute(n, "ORTHOGRAPHE", "TYPOS");
     const m = calculerMesure(
       entree({
         texts: textes(0, 40),
         // Jour 0, puis jours 9, 12, 14 : le critère est rempli au jour 14.
         faults: [frappe(0), frappe(9), frappe(12), frappe(14), frappe(30)],
         // Une règle hors cycle n'a jamais d'événement ; ceux-ci seraient ignorés.
-        events: [evt(14, "astuce", "FR_SPELLING_RULE")],
+        events: [evt(14, "astuce", "ORTHOGRAPHE")],
       }),
     );
     expect(m.suivies).toEqual([]);
     expect(m.comparaison).toHaveLength(1);
     expect(m.comparaison[0]).toMatchObject({
-      ruleKey: "FR_SPELLING_RULE",
+      ruleKey: "ORTHOGRAPHE",
       label: "Fautes de frappe",
       groupe: "comparaison",
       etat: null,
@@ -248,7 +248,7 @@ describe("calculerMesure — groupe de comparaison", () => {
     const m = calculerMesure(
       entree({
         texts: textes(0, 40),
-        faults: [0, 10, 20, 30].map((n) => faute(n, "FR_SPELLING_RULE")),
+        faults: [0, 10, 20, 30].map((n) => faute(n, "ORTHOGRAPHE")),
       }),
     );
     expect(m.comparaison).toEqual([]);

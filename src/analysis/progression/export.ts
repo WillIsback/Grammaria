@@ -1,5 +1,6 @@
 /**
- * Export anonyme de la bêta : format `grammaria-beta`, version 1 (issue #34).
+ * Export anonyme de la bêta : format `grammaria-beta`, version 2 (issue #34 ;
+ * version 2 : groupe tiré des règles témoins, #94).
  *
  * Un seul module pour le format : ses types, sa construction (pure, à partir
  * des mêmes lignes du journal que la mesure « avant / depuis ») et sa
@@ -17,11 +18,15 @@
 import { FICHES } from "../fiches";
 import { ETATS_CYCLE, type EtatCycle } from "../regles/cycle";
 import { SEUILS } from "../regles/seuils";
+import { groupeDe, temoinsActifs } from "../regles/temoins";
 import { calculerMesure, type EntreeMesure, type MesureRegle, type SyntheseGroupe } from "./mesure";
 import { MESURE } from "./reglages";
+import { mesurerTemoins } from "./temoins";
 
 const FORMAT_EXPORT = "grammaria-beta";
-const VERSION_EXPORT = 1;
+const VERSION_EXPORT = 2;
+/** Versions lues à la collecte : la 1 (0.5 à 0.8) reste valide. */
+const VERSIONS_LUES: readonly number[] = [1, VERSION_EXPORT];
 
 /** Durée d'une semaine relative : 7 × 24 heures, sans calendrier ni fuseau. */
 export const SEMAINE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -75,6 +80,17 @@ export interface RegleExport {
   semaineAcquisition: number | null;
 }
 
+/** Version 2 : une règle témoin (#93), quand le tirage est actif. */
+export interface TemoinExport {
+  regle: string;
+  tirage: "travaillee" | "differee";
+  /** Semaine relative du premier signalement (début du différé). */
+  semaineSignalement: number;
+  /** Avant le signalement, puis pendant la fenêtre du différé. */
+  avant: VolumeExport;
+  fenetre: VolumeExport;
+}
+
 export interface SyntheseExport {
   regles: number;
   reglesSuffisantes: number;
@@ -85,7 +101,7 @@ export interface SyntheseExport {
 
 export interface ExportBeta {
   format: typeof FORMAT_EXPORT;
-  version: typeof VERSION_EXPORT;
+  version: number;
   /** Version de Grammaria (x.y.z). */
   application: string;
   plateforme: Plateforme;
@@ -98,6 +114,8 @@ export interface ExportBeta {
   };
   semaines: SemaineExport[];
   regles: RegleExport[];
+  /** Version 2, tirage actif seulement. */
+  temoins?: TemoinExport[];
   synthese: {
     suivies: SyntheseExport;
     comparaison: SyntheseExport;
@@ -202,6 +220,17 @@ export function construireExport(entree: EntreeExport): ExportBeta {
 
   // Une date d'événement au-delà de la dernière semaine (horloge déréglée) y est ramenée.
   const borner = (s: number) => Math.min(s, Math.max(0, semaines.length - 1));
+  const temoins = (): TemoinExport[] =>
+    mesurerTemoins(journal)
+      .filter((t) => estIdentifiantRegle(t.ruleKey))
+      .slice(0, LIMITES_EXPORT.regles)
+      .map((t) => ({
+        regle: t.ruleKey,
+        tirage: groupeDe(t.ruleKey, entree.participant),
+        semaineSignalement: borner(semaine(t.signalement)),
+        avant: volume(t.avant),
+        fenetre: volume(t.fenetre),
+      }));
   const regle = (r: MesureRegle): RegleExport => ({
     regle: r.ruleKey,
     categorie: RE_CATEGORIE.test(r.categoryId) ? r.categoryId : "",
@@ -233,6 +262,7 @@ export function construireExport(entree: EntreeExport): ExportBeta {
       .filter((r) => (r.groupe === "comparaison") === (r.etat === null))
       .slice(0, LIMITES_EXPORT.regles)
       .map(regle),
+    ...(temoinsActifs() && { temoins: temoins() }),
     synthese: {
       suivies: syntheseExport(mesure.synthese.suivies),
       comparaison: syntheseExport(mesure.synthese.comparaison),
@@ -247,7 +277,7 @@ export function construireExport(entree: EntreeExport): ExportBeta {
 /** Description d'une valeur attendue. */
 type Schema =
   | { type: "entier" }
-  | { type: "exact"; valeur: number }
+  | { type: "exact"; valeurs: readonly number[] }
   | { type: "booleen" }
   | { type: "chaine"; forme: (s: string) => boolean }
   | { type: "ou-nul"; schema: Schema }
@@ -280,6 +310,8 @@ const SEUILS_CYCLE_AJOUTES: readonly string[] = [
   "revisionIntervalleJours",
   "revisionFacteur",
   "revisionIntervalleMaxJours",
+  "partDiffereePourcent",
+  "differeJours",
 ];
 
 const VOLUME = entiers(["textes", "mots", "fautes"]);
@@ -292,7 +324,7 @@ const SYNTHESE = objet({
 
 const SCHEMA_EXPORT: Schema = objet({
   format: parmi([FORMAT_EXPORT]),
-  version: { type: "exact", valeur: VERSION_EXPORT },
+  version: { type: "exact", valeurs: VERSIONS_LUES },
   application: chaine((s) => RE_APPLICATION.test(s)),
   plateforme: parmi(["bureau", "serveur"]),
   participant: chaine((s) => RE_PARTICIPANT.test(s)),
@@ -325,6 +357,20 @@ const SCHEMA_EXPORT: Schema = objet({
       semaineAcquisition: { type: "ou-nul", schema: entier },
     }),
   },
+  temoins: {
+    type: "optionnel",
+    schema: {
+      type: "liste",
+      max: LIMITES_EXPORT.regles,
+      element: objet({
+        regle: chaine(estIdentifiantRegle),
+        tirage: parmi(["travaillee", "differee"]),
+        semaineSignalement: entier,
+        avant: VOLUME,
+        fenetre: VOLUME,
+      }),
+    },
+  },
   synthese: objet({
     suivies: SYNTHESE,
     comparaison: SYNTHESE,
@@ -348,7 +394,9 @@ function verifier(valeur: unknown, schema: Schema, chemin: string): string | nul
         ? null
         : `${chemin} : nombre entier positif attendu`;
     case "exact":
-      return valeur === schema.valeur ? null : `${chemin} : valeur non prise en charge`;
+      return schema.valeurs.includes(valeur as number)
+        ? null
+        : `${chemin} : valeur non prise en charge`;
     case "booleen":
       return typeof valeur === "boolean" ? null : `${chemin} : booléen attendu`;
     case "chaine":

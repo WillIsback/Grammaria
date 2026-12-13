@@ -270,3 +270,19 @@ describe("construireChoix — position du mot à masquer (issue #59)", () => {
     expect(proposee).toMatchObject({ type: "choix", masque: { start: CORRIGE.indexOf("ont") } });
   });
 });
+
+// Alpha 0.9.0-2 : l'astuce situe la forme corrigée qu'elle explique, pour la surligner.
+describe("choisirIntervention — position de l'astuce", () => {
+  it("donne la position de la forme corrigée dans le texte corrigé", () => {
+    const astuce = choisirIntervention(
+      [candidat("A", "signalee")],
+      ORIGINAL,
+      NOW,
+      () => 0,
+      SEUILS,
+      CORRIGE,
+    );
+    const start = CORRIGE.indexOf("ont");
+    expect(astuce).toMatchObject({ type: "astuce", position: { start, end: start + 3 } });
+  });
+});

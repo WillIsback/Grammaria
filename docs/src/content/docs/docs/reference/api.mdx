@@ -360,7 +360,7 @@ La réponse porte aussi `mesure`, calculée par `src/analysis/progression/mesure
 
 ### `GET /api/progress/export`
 
-Export anonyme de la bêta, au format `grammaria-beta` version 1 (`src/analysis/progression/export.ts`). La route ne fait que renvoyer le JSON : rien n'est envoyé nulle part, l'interface en fait un fichier (téléchargement du navigateur, ou commande Rust `export_beta_enregistrer` sur le bureau, qui l'écrit dans le dossier Téléchargements sous le nom `grammaria-beta-<8 premiers caractères du participant>.json`). Le premier appel crée l'identifiant aléatoire du participant (128 bits, table `beta_participant`), gardé jusqu'à l'[effacement du journal](#delete-apijournal). L'export est validé (`validerExport`) avant de sortir. Mêmes contrôles que les autres routes du journal ; 405 pour une autre méthode que `GET` ou `OPTIONS`.
+Export anonyme de la bêta, au format `grammaria-beta` version 2 (`src/analysis/progression/export.ts` ; la collecte accepte encore la version 1 des 0.5 à 0.8). La route ne fait que renvoyer le JSON : rien n'est envoyé nulle part, l'interface en fait un fichier (téléchargement du navigateur, ou commande Rust `export_beta_enregistrer` sur le bureau, qui l'écrit dans le dossier Téléchargements sous le nom `grammaria-beta-<8 premiers caractères du participant>.json`). L'identifiant aléatoire du participant (128 bits, table `beta_participant`) est créé à l'ouverture du journal ; il sert aussi de graine au tirage des règles témoins, et il est gardé jusqu'à l'[effacement du journal](#delete-apijournal). L'export est validé (`validerExport`) avant de sortir. Mêmes contrôles que les autres routes du journal ; 405 pour une autre méthode que `GET` ou `OPTIONS`.
 
 ```json
 {
@@ -408,7 +408,7 @@ Le format ne contient que des nombres entiers positifs, des booléens et des cha
 
 | Champ | Forme |
 |---|---|
-| `format`, `version` | `"grammaria-beta"`, `1` |
+| `format`, `version` | `"grammaria-beta"`, `2` (`1` jusqu'à la 0.8) |
 | `application` | version de Grammaria, `x.y.z` |
 | `plateforme` | `"bureau"` ou `"serveur"` |
 | `participant` | 32 caractères hexadécimaux, tirés au hasard ; ne dérive d'aucune donnée de la machine ni de l'utilisateur |
@@ -418,6 +418,7 @@ Le format ne contient que des nombres entiers positifs, des booléens et des cha
 | `regles[].categorie` | identifiant de catégorie du moteur (`[A-Z0-9_]*`) |
 | `regles[].groupe`, `etat` | `suivie` ou `comparaison` ; état du cycle (`observee`, `signalee`, `travaillee`, `acquise`), `null` pour la comparaison |
 | `regles[].semainePivot`, `semaineAcquisition` | semaines relatives (`null` : jamais acquise) |
+| `temoins` | version 2, seulement quand le tirage des [règles témoins](/docs/exploiter/configuration/#règles-témoins) est actif : par règle signalée, `regle`, `tirage` (`travaillee` ou `differee`), `semaineSignalement`, et les volumes `avant` (jusqu'au signalement) et `fenetre` (les 21 jours suivants) |
 | `regles[].avant`, `depuis`, `suffisant` | volumes de la [mesure](#mesure--ce-que-changent-les-astuces) ; les taux s'en déduisent |
 | `synthese` | les totaux de la mesure |
 

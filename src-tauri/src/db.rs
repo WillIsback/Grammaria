@@ -89,7 +89,7 @@ const OCTETS_MAX: usize = 64 * 1024 * 1024;
 /// Version du schéma la plus haute que la page peut écrire dans
 /// `PRAGMA user_version`. À tenir égale à `SCHEMA_VERSION` de `journal.ts`
 /// (un test le vérifie).
-pub const USER_VERSION_MAX: i64 = 3;
+pub const USER_VERSION_MAX: i64 = 4;
 
 /// Seules instructions `DROP` et `ALTER` admises dans un lot, comparées au
 /// caractère près : la migration v3 du journal, qui retire de la table des

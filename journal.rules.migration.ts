@@ -2,7 +2,9 @@ import { type Query, type Statement } from "./journal.driver.ts";
 import { apres } from "./src/analysis/nombres.ts";
 import { entreDansLeCycle, type RuleState } from "./src/analysis/regles/cycle.ts";
 import { jourMs, SEUILS } from "./src/analysis/regles/seuils.ts";
-import { REGLES_PAR_MOT, regleParMot } from "./src/analysis/analyze.ts";
+import { REGLES_PAR_MOT } from "./src/analysis/analyze.ts";
+import { ACCORD_RULE_KEY } from "./src/analysis/accord.ts";
+import { libelleNotion, notionDe } from "./src/analysis/notions.ts";
 import {
   ajouter,
   CHAMPS_ETAT,
@@ -89,7 +91,7 @@ export const motifParMot = (ruleKey: string) => `${ruleKey.replaceAll("_", "\\_"
 
 /**
  * États des règles de `REGLES_PAR_MOT` (identifiants par mot et règle
- * d'origine), à fusionner par la migration v3 (`fusionnerEtatsParMot`).
+ * d'origine), à fusionner par la migration v3 (`fusionnerEtats`).
  */
 export function requeteEtatsParMot(): Query {
   const cles = Object.keys(REGLES_PAR_MOT);
@@ -101,14 +103,18 @@ export function requeteEtatsParMot(): Query {
 }
 
 /**
- * Fusionne les états de `requeteEtatsParMot` en un état par règle d'origine :
- * compteurs additionnés, première et dernière dates conservées, état et dates
- * d'état de la règle fautive le plus récemment. Calcul pur ; instructions du lot.
+ * Fusionne des états de règle selon `cleDe` (nouvelle clé, ou null pour
+ * laisser l'état tel quel) : compteurs additionnés, première et dernière dates
+ * conservées, état et dates d'état de la règle fautive le plus récemment.
+ * Calcul pur ; instructions du lot (migrations v3 et v4).
  */
-export function fusionnerEtatsParMot(etats: readonly RuleState[]): Statement[] {
+export function fusionnerEtats(
+  etats: readonly RuleState[],
+  cleDe: (ruleKey: string) => string | null,
+): Statement[] {
   const groupes = new Map<string, RuleState[]>();
   for (const etat of etats) {
-    const cle = regleParMot(etat.ruleKey);
+    const cle = cleDe(etat.ruleKey);
     if (!cle) continue;
     groupes.set(cle, [...(groupes.get(cle) ?? []), etat]);
   }
@@ -143,13 +149,62 @@ export function fusionnerEtatsParMot(etats: readonly RuleState[]): Statement[] {
       acquiredAt: recente.acquiredAt,
       relapses: somme("relapses"),
     };
+    const anciennes = groupe.map((e) => e.ruleKey);
     statements.push(
       {
-        sql: `DELETE FROM rule_states WHERE rule_key LIKE ? ESCAPE '\\'`,
-        params: [motifParMot(ruleKey)],
+        sql: `DELETE FROM rule_states WHERE rule_key IN (${anciennes.map(() => "?").join(", ")})`,
+        params: anciennes,
       },
       { sql: SQL_SAUVER, params: CHAMPS_ETAT.map((c) => fusion[c]) },
     );
   }
   return statements;
+}
+
+/** Lectures de la migration v4 : catégorie de chaque clé de faute, états des règles. */
+export const REQUETES_NOTIONS: readonly Query[] = [
+  {
+    sql: `SELECT rule_key AS ruleKey, MAX(category_id) AS categoryId FROM faults GROUP BY rule_key
+          UNION SELECT rule_key, '' FROM rule_events
+          UNION SELECT rule_key, '' FROM rule_states`,
+  },
+  { sql: `SELECT ${SELECT_ETAT} FROM rule_states` },
+];
+
+/**
+ * Migration v4 (#87) : chaque clé de règle du journal passe à sa notion
+ * (`src/analysis/notions.ts`). Fautes et événements sont renommés, les états
+ * d'une même notion fusionnés, le libellé de la notion enregistré. Une clé
+ * qui est déjà une notion (fiche de confusion, « Autre ») ou l'accord interne
+ * ne change pas : l'historique est conservé. Idempotent.
+ */
+export function planifierNotions(lignes: unknown[][]): Statement[] {
+  const [cles, etats] = lignes as [{ ruleKey: string; categoryId: string }[], RuleState[]];
+  const categories = new Map<string, string>();
+  for (const { ruleKey, categoryId } of cles) {
+    if (categoryId || !categories.has(ruleKey)) categories.set(ruleKey, categoryId);
+  }
+  const versNotion = (ruleKey: string) =>
+    libelleNotion(ruleKey) !== null || ruleKey === ACCORD_RULE_KEY
+      ? ruleKey
+      : notionDe(ruleKey, categories.get(ruleKey) ?? "");
+  const statements: Statement[] = [];
+  for (const ruleKey of categories.keys()) {
+    const notion = versNotion(ruleKey);
+    if (notion === ruleKey) continue;
+    for (const table of ["faults", "rule_events"]) {
+      statements.push({
+        sql: `UPDATE ${table} SET rule_key = ? WHERE rule_key = ?`,
+        params: [notion, ruleKey],
+      });
+    }
+    statements.push(
+      { sql: "DELETE FROM rule_labels WHERE rule_key = ?", params: [ruleKey] },
+      {
+        sql: "INSERT OR REPLACE INTO rule_labels (rule_key, label) VALUES (?, ?)",
+        params: [notion, libelleNotion(notion) ?? notion],
+      },
+    );
+  }
+  return [...statements, ...fusionnerEtats(etats, versNotion)];
 }

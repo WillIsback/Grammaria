@@ -11,7 +11,10 @@
  * tableur : séparateur « ; », virgule décimale).
  *
  * Aucun test statistique : des sommes, des comptes et une médiane, avec
- * les mêmes mises en garde que l'écran Progression.
+ * les mêmes mises en garde que l'écran Progression. Pour les règles témoins
+ * (export v2, #95) : l'écart d'évolution entre règles travaillées et
+ * différées, global et règle par règle, avec une fourchette à 95 % obtenue en
+ * rééchantillonnant les participants.
  */
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,6 +22,7 @@ import {
   type ExportBeta,
   LIMITES_EXPORT,
   type SyntheseExport,
+  type TemoinExport,
   validerTexteExport,
 } from "../../src/analysis/progression/export.ts";
 import { arrondi } from "../../src/analysis/nombres.ts";
@@ -73,6 +77,28 @@ export interface Agregat {
   };
   /** Vrai si les exports n'ont pas tous été calculés avec les mêmes seuils. */
   seuilsDifferents: boolean;
+  /** Règles témoins (#95) ; null si aucun export n'en contient. */
+  temoins: {
+    global: ComparaisonTemoins;
+    regles: (ComparaisonTemoins & { regle: string })[];
+  } | null;
+}
+
+interface GroupeTemoins {
+  regles: number;
+  avant: number | null;
+  fenetre: number | null;
+  evolution: number | null;
+}
+
+export interface ComparaisonTemoins {
+  participants: number;
+  travaillees: GroupeTemoins;
+  differees: GroupeTemoins;
+  /** Évolution des travaillées moins celle des différées, en points ; négatif : l'intervention aide. */
+  ecart: number | null;
+  /** Fourchette à 95 % de l'écart (rééchantillonnage des participants) ; null si moins de 2. */
+  fourchette: [number, number] | null;
 }
 
 const PAR_MOTS = 1000;
@@ -100,6 +126,72 @@ function mediane(valeurs: number[]): number | null {
   const tri = [...valeurs].sort((a, b) => a - b);
   const m = tri.length >> 1;
   return tri.length % 2 ? tri[m] : (tri[m - 1] + tri[m]) / 2;
+}
+
+/** Somme d'un groupe de témoins sur des participants (une liste de règles chacun). */
+function groupeTemoins(parts: readonly TemoinExport[][], tirage: TemoinExport["tirage"]) {
+  let fa = 0;
+  let ma = 0;
+  let ff = 0;
+  let mf = 0;
+  let regles = 0;
+  for (const t of parts.flat()) {
+    if (t.tirage !== tirage) continue;
+    regles++;
+    fa += t.avant.fautes;
+    ma += t.avant.mots;
+    ff += t.fenetre.fautes;
+    mf += t.fenetre.mots;
+  }
+  return {
+    regles,
+    avant: taux(fa, ma),
+    fenetre: taux(ff, mf),
+    evolution: evolution(fa, ma, ff, mf),
+  };
+}
+
+const ecartDe = (parts: readonly TemoinExport[][]) => {
+  const t = groupeTemoins(parts, "travaillee").evolution;
+  const d = groupeTemoins(parts, "differee").evolution;
+  return t === null || d === null ? null : t - d;
+};
+
+/** Tirage pseudo-aléatoire à graine fixe (mulberry32) : la synthèse est reproductible. */
+function pseudoAleatoire(graine: number): () => number {
+  return () => {
+    graine = (graine + 0x6d2b79f5) | 0;
+    let t = Math.imul(graine ^ (graine >>> 15), 1 | graine);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
+/** Compare les deux groupes sur `parts` (les règles témoins de chaque participant). */
+export function comparerTemoins(
+  parts: readonly TemoinExport[][],
+  tirages = 1000,
+): ComparaisonTemoins {
+  const ecart = ecartDe(parts);
+  let fourchette: [number, number] | null = null;
+  if (ecart !== null && parts.length >= 2) {
+    const hasard = pseudoAleatoire(1);
+    const ecarts: number[] = [];
+    for (let i = 0; i < tirages; i++) {
+      const e = ecartDe(parts.map(() => parts[Math.floor(hasard() * parts.length)]));
+      if (e !== null) ecarts.push(e);
+    }
+    ecarts.sort((a, b) => a - b);
+    const rang = (q: number) => ecarts[Math.min(ecarts.length - 1, Math.floor(q * ecarts.length))];
+    if (ecarts.length > 0) fourchette = [rang(0.025), rang(0.975)];
+  }
+  return {
+    participants: parts.length,
+    travaillees: groupeTemoins(parts, "travaillee"),
+    differees: groupeTemoins(parts, "differee"),
+    ecart,
+    fourchette,
+  };
 }
 
 /** Agrège des fichiers déjà lus (calcul pur, testable). */
@@ -183,6 +275,8 @@ export function agreger(fichiers: readonly FichierLu[]): Agregat {
     .map((p) => p.suivies.evolution)
     .filter((e): e is number => e !== null);
   const seuils = new Set(retenus.map(({ exp }) => JSON.stringify(exp.seuils)));
+  const temoins = retenus.map(({ exp }) => exp.temoins ?? []).filter((t) => t.length > 0);
+  const regles = [...new Set(temoins.flat().map((t) => t.regle))].sort();
 
   return {
     refuses,
@@ -196,6 +290,18 @@ export function agreger(fichiers: readonly FichierLu[]): Agregat {
       medianeEvolution: mediane(evolutions),
     },
     seuilsDifferents: seuils.size > 1,
+    temoins:
+      temoins.length === 0
+        ? null
+        : {
+            global: comparerTemoins(temoins),
+            regles: regles.map((regle) => ({
+              regle,
+              ...comparerTemoins(
+                temoins.map((t) => t.filter((x) => x.regle === regle)).filter((t) => t.length > 0),
+              ),
+            })),
+          },
   };
 }
 
@@ -213,7 +319,7 @@ const evo = (e: number | null) =>
         : `${fr(e, 0)} % de plus`;
 
 const MISES_EN_GARDE = [
-  "Ce n'est pas une preuve. Peu de participants, peu de textes, et personne n'a été tiré au sort : les testeurs sont des volontaires, et rien ne dit que l'astuce, plutôt qu'autre chose, explique l'évolution.",
+  "Ce n'est pas une preuve. Peu de participants, peu de textes, et, hors règles témoins, personne n'a été tiré au sort : les testeurs sont des volontaires, et rien ne dit que l'astuce, plutôt qu'autre chose, explique l'évolution.",
   "Une faute qui vient de revenir plusieurs fois revient souvent moins ensuite, astuce ou pas (retour à la normale). La ligne « fautes de frappe », qui ne reçoivent jamais d'astuce et sont prises au même moment (même seuil de 3 fautes en 7 jours), sert à en juger : si elles baissent autant, l'astuce n'y est sans doute pour rien.",
   "Les taux portent seulement sur les fautes que le correcteur a repérées dans les textes corrigés avec Grammaria, pas sur tout ce que les testeurs écrivent.",
   "Aucun texte n'a été collecté : chaque fichier ne contient que des nombres et des identifiants de règle.",
@@ -256,6 +362,25 @@ export function versMarkdown(a: Agregat): string {
       `- **Fautes qui ont reçu une astuce** : ${fr(g.suivies.avant)} ${unite} avant la première astuce, ${fr(g.suivies.depuis)} depuis (${evo(g.suivies.evolution)}), tous participants confondus (${g.suivies.participants} participant${g.suivies.participants > 1 ? "s" : ""} avec assez de textes).`,
       `- **Pour comparer, les fautes de frappe** (jamais d'astuce) : ${g.comparaison.participants === 0 ? "pas encore assez de textes." : `${fr(g.comparaison.avant)} ${unite} avant le même seuil, ${fr(g.comparaison.depuis)} depuis (${evo(g.comparaison.evolution)}), sur ${g.comparaison.participants} participant${g.comparaison.participants > 1 ? "s" : ""}.`}`,
       `- **Le taux baisse pour ${g.enBaisse} participant${g.enBaisse > 1 ? "s" : ""} sur ${g.mesures}** ayant une mesure. Évolution médiane : ${evo(g.medianeEvolution === null ? null : Math.round(g.medianeEvolution))}.`,
+    );
+  }
+
+  if (a.temoins) {
+    const pts = (e: number | null) => (e === null ? "–" : `${e > 0 ? "+" : ""}${fr(e, 0)} points`);
+    const ligne = (nom: string, c: ComparaisonTemoins) =>
+      `| ${nom} | ${c.participants} | ${c.travaillees.regles} | ${evo(c.travaillees.evolution)} | ${c.differees.regles} | ${evo(c.differees.evolution)} | ${pts(c.ecart)} | ${c.fourchette ? `${pts(c.fourchette[0])} à ${pts(c.fourchette[1])}` : "–"} |`;
+    l.push(
+      "",
+      "## Règles témoins (bêta 2)",
+      "",
+      "À son premier signalement, chaque règle a été tirée au sort : travaillée tout de suite, ou différée trois semaines sans astuce. On compare le taux pendant ces trois semaines à celui d'avant le signalement. Un écart négatif veut dire que les règles travaillées baissent plus que les différées : c'est l'effet propre des interventions.",
+      "",
+      "| Règle | Participants | Travaillées | Évolution | Différées | Évolution | Écart | Fourchette à 95 % |",
+      "|---|---:|---:|---|---:|---|---:|---|",
+      ligne("**Toutes**", a.temoins.global),
+      ...a.temoins.regles.map((r) => ligne(r.regle, r)),
+      "",
+      "Lecture : une fourchette qui contient 0 ne permet pas de conclure. Les lignes par règle reposent sur peu de participants.",
     );
   }
 

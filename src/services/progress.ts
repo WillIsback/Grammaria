@@ -24,7 +24,11 @@ export async function fetchProgress(signal?: AbortSignal): Promise<Progression> 
  */
 export async function fetchExportBeta(signal?: AbortSignal): Promise<ExportBeta> {
   const response = await fetch("/api/progress/export", { signal });
-  if (!response.ok) throw new Error(`Export indisponible: ${response.status}`);
+  if (!response.ok) {
+    // Le serveur explique son refus (mode turbo, #123) : on garde son message.
+    const corps = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(corps?.error ?? `Export indisponible : ${response.status}`);
+  }
   const resultat = validerExport(await response.json());
   if (!resultat.ok) throw new Error(`Export invalide : ${resultat.erreur}`);
   return resultat.export;

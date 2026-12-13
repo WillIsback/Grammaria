@@ -5,7 +5,7 @@
 //! La page ne reçoit aucun accès au système de fichiers : elle ne choisit ni le
 //! dossier (fixé au démarrage, ici), ni le nom du fichier (construit ici à partir
 //! de l'identifiant du participant, contrôlé). Le contenu est revérifié avant
-//! d'être écrit : taille bornée, JSON valide, format `grammaria-beta` version 1,
+//! d'être écrit : taille bornée, JSON valide, format `grammaria-beta` version 1 ou 2,
 //! et une forme générale stricte (objets à clés alphabétiques, chaînes courtes
 //! sans caractère de contrôle, nombres entiers positifs, profondeur et listes
 //! bornées). La validation complète, champ par champ, est celle de la page
@@ -58,7 +58,7 @@ pub fn verifier(contenu: &str) -> Result<String, String> {
     let valeur: Value =
         serde_json::from_str(contenu).map_err(|_| "Le fichier d'export n'est pas du JSON.")?;
     let format_ok = valeur.get("format").and_then(Value::as_str) == Some("grammaria-beta")
-        && valeur.get("version").and_then(Value::as_u64) == Some(1);
+        && matches!(valeur.get("version").and_then(Value::as_u64), Some(1 | 2));
     let participant = valeur
         .get("participant")
         .and_then(Value::as_str)
@@ -115,7 +115,7 @@ mod tests {
         format!(
             r#"{{
   "format": "grammaria-beta",
-  "version": 1,
+  "version": 2,
   "application": "0.5.0",
   "plateforme": "bureau",
   "participant": "{PARTICIPANT}",
@@ -145,7 +145,7 @@ mod tests {
             "pas du JSON".to_string(),
             "[1, 2]".to_string(),
             export("").replace("grammaria-beta\"", "autre\""),
-            export("").replace("\"version\": 1", "\"version\": 2"),
+            export("").replace("\"version\": 2", "\"version\": 3"),
             export("").replace(PARTICIPANT, "../../../../etc/passwd"),
             export("").replace(PARTICIPANT, &PARTICIPANT.to_uppercase()),
             export(r#", "chemin": "/home/alice/.bashrc\u0000""#),

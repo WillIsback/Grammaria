@@ -89,7 +89,7 @@ describe("GrammarChecker", () => {
     const analysis = analyze(original, corrected, await checker.check(original));
     expect(analysis.corrections[0].faults[0]).toMatchObject({
       source: "lt",
-      ruleKey: "D_N_E_OU_E",
+      ruleKey: "GROUPE_NOMINAL",
       counted: true,
     });
   });

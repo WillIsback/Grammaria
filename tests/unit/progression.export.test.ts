@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   construireExport,
   estIdentifiantRegle,
@@ -14,6 +14,7 @@ import {
 import type { EntreeMesure } from "../../src/analysis/progression/mesure";
 import { MESURE } from "../../src/analysis/progression/reglages";
 import { SEUILS } from "../../src/analysis/regles/seuils";
+import { activerTemoins, groupeDe } from "../../src/analysis/regles/temoins";
 
 const JOUR = 24 * 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 0, 5, 9, 41);
@@ -31,7 +32,7 @@ function journal(): EntreeMesure {
     faults: [
       ...[0, 2, 4, 15, 25].map((n) => f(n, "PAIRE:a/à")),
       ...[1, 3, 5].map((n) => f(n, "ACCORD_SUJET_VERBE", "GRAMMAR")),
-      ...[0, 1, 2, 10, 20].map((n) => f(n, "FR_SPELLING_RULE", "TYPOS")),
+      ...[0, 1, 2, 10, 20].map((n) => f(n, "ORTHOGRAPHE", "TYPOS")),
       // Règle d'identifiant non autorisé (interface modifiée) : jamais exportée.
       ...[1, 2, 3].map((n) => f(n, "regle avec du texte", "GRAMMAR")),
     ],
@@ -68,13 +69,51 @@ function chaines(valeur: unknown): string[] {
   return [];
 }
 
+describe("construireExport — règles témoins (#94)", () => {
+  afterEach(() => activerTemoins(false));
+  const avecSignalement = (): EntreeMesure => {
+    const j = journal();
+    return { ...j, events: [{ at: jour(8), ruleKey: "PAIRE:a/à", type: "signalee" }, ...j.events] };
+  };
+  const exporter = () =>
+    construireExport({
+      application: "0.9.0",
+      plateforme: "bureau",
+      participant: PARTICIPANT,
+      journal: avecSignalement(),
+      now: jour(31),
+    });
+
+  it("liste les règles témoins : groupe tiré, avant le signalement et fenêtre du différé", () => {
+    activerTemoins(true);
+    const exp = exporter();
+    expect(validerExport(exp).ok).toBe(true);
+    // Signalée au jour 8 : avant = jours 0 à 8, fenêtre = 21 jours suivants (jours 9 à 29).
+    expect(exp.temoins).toEqual([
+      {
+        regle: "PAIRE:a/à",
+        tirage: groupeDe("PAIRE:a/à", PARTICIPANT),
+        semaineSignalement: 1,
+        avant: { textes: 9, mots: 1350, fautes: 3 },
+        fenetre: { textes: 21, mots: 3150, fautes: 2 },
+      },
+    ]);
+  });
+
+  it("sans tirage actif, pas de liste ; un export de version 1 reste valide", () => {
+    const exp = exporter();
+    expect(exp).not.toHaveProperty("temoins");
+    expect(validerExport({ ...exp, version: 1 }).ok).toBe(true);
+  });
+});
+
 describe("construireExport", () => {
   it("semaines relatives, règles suivies et comparaison, synthèse et seuils", () => {
     const exp = exemple();
     expect(validerExport(exp)).toEqual({ ok: true, export: exp });
     expect(exp).toMatchObject({
       format: "grammaria-beta",
-      version: 1,
+      version: 2,
       application: "0.5.0",
       plateforme: "bureau",
       participant: PARTICIPANT,
@@ -88,7 +127,7 @@ describe("construireExport", () => {
     expect(exp.regles.map((r) => [r.regle, r.groupe, r.etat])).toEqual([
       ["PAIRE:a/à", "suivie", "signalee"],
       ["ACCORD_SUJET_VERBE", "suivie", "acquise"],
-      ["FR_SPELLING_RULE", "comparaison", null],
+      ["ORTHOGRAPHE", "comparaison", null],
     ]);
     expect(exp.regles[0]).toEqual({
       regle: "PAIRE:a/à",
@@ -205,7 +244,11 @@ describe("validerExport : refuse tout ce qui sort du format", () => {
     ["nombre écrit en chaîne", (e) => (e.semaines[1].mots = "150")],
     ["champ manquant", (e) => delete e.synthese.acquises.restees],
     ["mauvais format", (e) => (e.format = "autre")],
-    ["mauvaise version", (e) => (e.version = 2)],
+    ["mauvaise version", (e) => (e.version = 3)],
+    [
+      "champ inconnu dans une règle",
+      (e) => ((e.regles[0] as never as Record<string, number>).tirage = 1),
+    ],
     ["plateforme inconnue", (e) => (e.plateforme = "mac de Jean")],
     ["participant en majuscules", (e) => (e.participant = PARTICIPANT.toUpperCase())],
     ["participant dérivé d'un nom", (e) => (e.participant = "jean.dupont@example.com")],
