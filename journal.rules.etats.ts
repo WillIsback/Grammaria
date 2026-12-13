@@ -10,7 +10,7 @@ import {
   type TransitionType,
 } from "./src/analysis/regles/cycle.ts";
 import { type Intervention, type Reussite } from "./src/analysis/regles/intervention.ts";
-import { JOUR_MS, SEUILS } from "./src/analysis/regles/seuils.ts";
+import { jourMs, SEUILS } from "./src/analysis/regles/seuils.ts";
 
 /** Une règle telle que l'expose `GET /api/rules`. */
 export interface RuleView extends RuleState {
@@ -264,7 +264,7 @@ export class EtatsEnMemoire {
     textes: (depuis: number) => number[],
     emplois?: (ruleKey: string) => number[],
   ): string[] {
-    const limite = now - SEUILS.acquisitionJoursSansFaute * JOUR_MS;
+    const limite = now - SEUILS.acquisitionJoursSansFaute * jourMs();
     const states = [...this.etats.values()]
       .filter(
         (s) => (s.state === "signalee" || s.state === "travaillee") && s.lastFaultAt <= limite,

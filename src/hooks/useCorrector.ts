@@ -5,6 +5,8 @@ import { type AnalysisResponse, analyzeCorrection, fetchRevision } from "../serv
 import { runLanguageTool } from "../services/languagetool";
 import type { CorrectionEntry, CorrectionSettings, CorrectionStats, LTMatch } from "../types";
 import { ErreurCorrection, MESSAGE_ECHEC_CORRECTION } from "../utils/erreursModele";
+import { activerTurbo } from "../analysis/regles/seuils";
+import { isDesktopApp } from "../services/appUpdate";
 import { correctText } from "../utils/llm";
 import { getCurrentModel } from "../utils/models";
 import { MAX_CONTENT_LENGTH, prepareInput } from "../utils/sanitize";
@@ -31,6 +33,7 @@ const DEFAULT_SETTINGS: CorrectionSettings = {
   fixSyntax: true,
   fixStyle: true,
   revisionQuestion: true,
+  turbo: false,
 };
 
 /**
@@ -101,6 +104,9 @@ export function useCorrector() {
       /* use defaults */
     }
   }, []);
+
+  // Mode turbo (#123) : le journal tourne dans la page sur le bureau seulement.
+  useEffect(() => activerTurbo(settings.turbo && isDesktopApp() ? 1 : null), [settings.turbo]);
 
   // Cleanup à l'unmount (la sauvegarde différée est annulée par son propre effet)
   useEffect(() => () => abortControllerRef.current?.abort(), []);
