@@ -1,4 +1,7 @@
-/** Protocole de la messagerie native (#163, Thunderbird #164), voir `src-tauri/src/natif.rs`. */
+/**
+ * Protocole de la messagerie native, commun aux extensions (navigateur #163,
+ * Thunderbird #164), voir `src-tauri/src/natif.rs`.
+ */
 export const HOTE = "fr.willisback.grammaria";
 export const TAILLE_MAX = 64 * 1024;
 
@@ -23,7 +26,7 @@ export const MESSAGES = {
   absente: "Grammaria est introuvable : installez-la, ou lancez-la une fois.",
   protege: "champ protégé (mot de passe, paiement ou code) : Grammaria ne le lit pas.",
   aucun: "Aucun champ de texte actif : cliquez dans le champ à corriger.",
-  change: "le champ a changé pendant la correction : rien n'est remplacé.",
+  change: "le champ ou le courriel a changé pendant la correction : rien n'est remplacé.",
 };
 
 export function messageRefus({ motif, application: nom }: Extract<Reponse, { type: "refus" }>) {
@@ -53,3 +56,30 @@ export function application(ua: string, marques: string[]): string {
 /** Demande trop longue pour l'hôte : elle n'est pas envoyée. */
 export const tropLongue = (demande: Demande) =>
   new TextEncoder().encode(JSON.stringify(demande)).length > TAILLE_MAX;
+
+export type Evenement<F> = { addListener(rappel: F): void };
+export type Port = {
+  postMessage(message: unknown): void;
+  disconnect(): void;
+  onMessage: Evenement<(reponse: Reponse) => void>;
+  onDisconnect: Evenement<() => void>;
+};
+
+/** Envoie une demande à Grammaria par l'hôte natif ; `absente` s'il ne se lance pas. */
+export function demander(connecter: (hote: string) => Port, demande: Demande): Promise<Reponse> {
+  if (tropLongue(demande)) return Promise.resolve({ type: "refus", motif: "trop_long" });
+  const absente: Reponse = { type: "refus", motif: "absente" };
+  return new Promise((resoudre) => {
+    try {
+      const port = connecter(HOTE);
+      port.onMessage.addListener((reponse) => {
+        resoudre(reponse);
+        port.disconnect();
+      });
+      port.onDisconnect.addListener(() => resoudre(absente));
+      port.postMessage(demande);
+    } catch {
+      resoudre(absente);
+    }
+  });
+}

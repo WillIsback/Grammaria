@@ -4,28 +4,10 @@
  * puis fait écrire le texte accepté.
  */
 import { api, type Onglet } from "./api";
-import { application, HOTE, messageRefus, tropLongue } from "./messages";
-import type { Demande, Reponse } from "./messages";
+import { application, demander, messageRefus, type Demande } from "../../commun/messages";
 
 const MENU = { id: "grammaria-corriger", title: "Corriger avec Grammaria", contexts: ["editable"] };
-const ABSENTE: Reponse = { type: "refus", motif: "absente" };
-
-function demander(demande: Demande): Promise<Reponse> {
-  if (tropLongue(demande)) return Promise.resolve({ type: "refus", motif: "trop_long" });
-  return new Promise((resoudre) => {
-    try {
-      const port = api.runtime.connectNative(HOTE);
-      port.onMessage.addListener((reponse) => {
-        resoudre(reponse);
-        port.disconnect();
-      });
-      port.onDisconnect.addListener(() => resoudre(ABSENTE));
-      port.postMessage(demande);
-    } catch {
-      resoudre(ABSENTE);
-    }
-  });
-}
+const connecter = (hote: string) => api.runtime.connectNative(hote);
 
 async function corriger(onglet?: Onglet, frameId = 0) {
   const id = onglet?.id;
@@ -39,7 +21,7 @@ async function corriger(onglet?: Onglet, frameId = 0) {
   if (!lu) return;
   const marques = (navigator as { userAgentData?: { brands: { brand: string }[] } }).userAgentData;
   const nom = application(navigator.userAgent, marques?.brands.map((m) => m.brand) ?? []);
-  const reponse = await demander({ type: "corriger", ...lu, application: nom });
+  const reponse = await demander(connecter, { type: "corriger", ...lu, application: nom });
   if (reponse.type === "remplacer") await envoyer({ type: "ecrire", texte: reponse.texte });
   else if (reponse.type === "refus") await envoyer({ type: "avis", texte: messageRefus(reponse) });
 }

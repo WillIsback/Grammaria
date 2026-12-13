@@ -1,4 +1,4 @@
-//! Tests de la messagerie native (#163).
+//! Tests de la messagerie native (#163, Thunderbird #164).
 
 use super::*;
 use std::io::Cursor;
@@ -116,6 +116,11 @@ fn le_mode_hote_se_reconnait_aux_arguments_du_navigateur() {
         "/x/fr.willisback.grammaria.json",
         "grammaria@willisback.fr"
     ])));
+    assert!(mode_hote(&args(&[
+        "grammaria",
+        "/x/fr.willisback.grammaria.json",
+        "grammaria-thunderbird@willisback.fr"
+    ])));
     assert!(!mode_hote(&args(&["grammaria"])));
     assert!(!mode_hote(&args(&["grammaria", "--arriere-plan"])));
     assert!(!mode_hote(&args(&["chrome-extension://abc/"])));
@@ -129,7 +134,10 @@ fn le_nom_de_l_hote_est_l_identifiant_tauri_et_les_manifestes_sont_complets() {
     let firefox = manifeste(exe, true);
     assert_eq!(
         firefox["allowed_extensions"],
-        json!(["grammaria@willisback.fr"])
+        json!([
+            "grammaria@willisback.fr",
+            "grammaria-thunderbird@willisback.fr"
+        ])
     );
     assert_eq!(
         (firefox["name"].as_str(), firefox["type"].as_str()),
@@ -164,6 +172,22 @@ fn les_manifestes_vont_dans_les_dossiers_des_navigateurs_presents() {
             ),
         ]
     );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn thunderbird_seul_recoit_le_manifeste_partage_avec_firefox() {
+    let maison = tempfile::tempdir().unwrap();
+    let dossiers = |m: &Path| -> Vec<_> {
+        let relatif = |(g, d): (bool, PathBuf)| (g, d.strip_prefix(m).unwrap().to_path_buf());
+        destinations(m).into_iter().map(relatif).collect()
+    };
+    fs::create_dir_all(maison.path().join(".thunderbird")).unwrap();
+    let attendu = [(true, PathBuf::from(".mozilla/native-messaging-hosts"))];
+    assert_eq!(dossiers(maison.path()), attendu);
+    // Avec Firefox aussi : un seul manifeste.
+    fs::create_dir_all(maison.path().join(".mozilla")).unwrap();
+    assert_eq!(dossiers(maison.path()), attendu);
 }
 
 #[test]

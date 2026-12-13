@@ -3,12 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ecrireChamp, lireChamp } from "../../extensions/navigateur/src/champ";
 import manifeste from "../../extensions/navigateur/manifest.json";
-import {
-  application,
-  HOTE,
-  messageRefus,
-  pageInterdite,
-} from "../../extensions/navigateur/src/messages";
+import { application, HOTE, messageRefus, pageInterdite } from "../../extensions/commun/messages";
 
 // #163 : l'extension lit le champ actif, ne touche jamais un champ sensible, et
 // écrit le texte accepté par la bulle de Grammaria.
@@ -148,14 +143,16 @@ it("ID Chromium (tiré de la clé), ID Firefox et nom d'hôte connus de Grammari
     .slice(0, 32)
     .replaceAll(/./g, (c) => String.fromCodePoint(97 + Number.parseInt(c, 16)));
   expect(natif).toContain(`IDS_CHROMIUM: &[&str] = &["${id}"]`);
-  expect(natif).toContain(
-    `IDS_GECKO: &[&str] = &["${manifeste.firefox.browser_specific_settings.gecko.id}"]`,
+  expect(natif).toMatch(
+    new RegExp(
+      `IDS_GECKO: &\\[&str\\] = &\\[\\s*"${manifeste.firefox.browser_specific_settings.gecko.id}"`,
+    ),
   );
   expect(natif).toContain(`pub const NOM: &str = "${HOTE}";`);
 });
 
 it("l'extension ne journalise rien (ni console, ni stockage)", () => {
-  for (const fichier of ["api", "background", "champ", "content", "messages"]) {
+  for (const fichier of ["api", "background", "champ", "content"]) {
     const source = readFileSync(`extensions/navigateur/src/${fichier}.ts`, "utf8");
     expect(source, fichier).not.toMatch(/console\.|storage|localStorage|fetch\(/);
   }

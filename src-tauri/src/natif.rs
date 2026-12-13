@@ -19,7 +19,11 @@ use crate::{applications, integration, logs};
 
 /// Nom de l'hôte natif ; c'est aussi l'identifiant Tauri (dossier de données).
 pub const NOM: &str = "fr.willisback.grammaria";
-pub const IDS_GECKO: &[&str] = &["grammaria@willisback.fr"];
+/// Firefox, puis Thunderbird (#164), qui partagent manifestes et clés de registre.
+pub const IDS_GECKO: &[&str] = &[
+    "grammaria@willisback.fr",
+    "grammaria-thunderbird@willisback.fr",
+];
 /// ID de développement (clé du manifeste), puis ceux des magasins une fois publiées.
 pub const IDS_CHROMIUM: &[&str] = &["mcmhamknihgbnlmkendjdfplbnbjpneg"];
 pub const TAILLE_MAX: usize = 64 * 1024;
@@ -43,6 +47,7 @@ const NAVIGATEURS: &[(&str, &str, &[&str])] = &[
 const DOSSIERS: &[&str] = if cfg!(target_os = "macos") {
     &[
         "Library/Application Support/Mozilla/NativeMessagingHosts",
+        "Library/Mozilla/NativeMessagingHosts",
         "Library/Application Support/Google/Chrome/NativeMessagingHosts",
         "Library/Application Support/Chromium/NativeMessagingHosts",
     ]
@@ -54,6 +59,14 @@ const DOSSIERS: &[&str] = if cfg!(target_os = "macos") {
         ".config/microsoft-edge/NativeMessagingHosts",
         ".config/BraveSoftware/Brave-Browser/NativeMessagingHosts",
     ]
+};
+
+/// Profil de Thunderbird, qui lit les manifestes de Firefox : sa présence suffit
+/// pour les dossiers Mozilla (#164). Sous macOS, Thunderbird lit `~/Library/Mozilla`.
+const THUNDERBIRD: &str = if cfg!(target_os = "macos") {
+    "Library/Thunderbird"
+} else {
+    ".thunderbird"
 };
 
 /// Position du champ à l'écran, en pixels physiques (approximative).
@@ -263,9 +276,12 @@ pub fn manifeste(exe: &Path, gecko: bool) -> Value {
     json!({ "name": NOM, "description": description, "path": exe, "type": "stdio", cle: ids })
 }
 
-/// Dossiers des manifestes présents ; vrai : Firefox.
+/// Dossiers des manifestes présents ; vrai : Firefox ou Thunderbird.
 fn destinations(maison: &Path) -> Vec<(bool, PathBuf)> {
-    let present = |d: &&&str| maison.join(d).parent().is_some_and(Path::is_dir);
+    let present = |d: &&&str| {
+        let thunderbird = d.contains("ozilla") && maison.join(THUNDERBIRD).is_dir();
+        thunderbird || maison.join(d).parent().is_some_and(Path::is_dir)
+    };
     let dossier = |d: &&str| (d.contains("ozilla"), maison.join(d));
     DOSSIERS.iter().filter(present).map(dossier).collect()
 }
