@@ -10,6 +10,7 @@ import { isDesktopApp } from "../services/appUpdate";
 import { ReglagesApplications } from "./ReglagesApplications";
 import { ReglagesApprentissage, ReglagesCorrections } from "./ReglagesCorrection";
 import { UpdateSettings } from "./UpdateSettings";
+import { Impose, useStrategies } from "./Impose";
 
 /** Rubriques du menu Paramètres. « Applications » et « Mises à jour » : bureau seulement. */
 type Section = "ia" | "corrections" | "apprentissage" | "applications" | "mises-a-jour";
@@ -60,6 +61,7 @@ export function SettingsDialog({
   );
   const [currentModel, setCurrentModelState] = useState(getCurrentModel);
   const panelRef = useRef<HTMLDivElement>(null);
+  const { modeAssistant, modeleLlmUrl } = useStrategies();
 
   useEffect(() => subscribeToModelChange(setCurrentModelState), []);
 
@@ -130,11 +132,17 @@ export function SettingsDialog({
                 {serverSettings?.editable && (
                   <LlmSettings settings={serverSettings} onSaved={onServerSettingsSaved} />
                 )}
-                <ModelSelector
-                  currentModel={currentModel}
-                  reloadKey={modelsReloadKey}
-                  awaitingTarget={serverSettings?.editable === true && !serverSettings.configured}
-                />
+                {modeAssistant === false ? (
+                  <Impose quoi="Mode assistant désactivé" />
+                ) : modeleLlmUrl ? (
+                  <Impose quoi={`Modèle : ${serverSettings?.llmModelName || "celui du serveur"}`} />
+                ) : (
+                  <ModelSelector
+                    currentModel={currentModel}
+                    reloadKey={modelsReloadKey}
+                    awaitingTarget={serverSettings?.editable === true && !serverSettings.configured}
+                  />
+                )}
               </section>
             )}
             {section === "corrections" && (

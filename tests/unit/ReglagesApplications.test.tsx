@@ -15,7 +15,9 @@ function bureau(reglages: Record<string, unknown>, wayland = false) {
           ? applications
           : commande === "integration_wayland"
             ? wayland
-            : reglages,
+            : commande === "strategies_lire"
+              ? {}
+              : reglages,
     ),
   );
   (window as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke, Channel: class {} } };
