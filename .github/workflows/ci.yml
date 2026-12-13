@@ -114,8 +114,8 @@ jobs:
           version: "0.13.1"
           enable-cache: false
 
-      # Audits en ligne compris (commits imposteurs, actions vulnérables).
+      # Hors ligne, comme Syntheo : l'audit en ligne « impostor-commit »
+      # signalait à tort des SHA d'étiquettes légitimes (setup-uv v10.4.0,
+      # rust-cache v2.9.3) ; Dependabot suit déjà les versions des actions.
       - name: zizmor
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: uvx --no-build zizmor@1.31.0 --min-severity medium --format github .github/workflows
+        run: uvx --no-build zizmor@1.31.0 --offline --min-severity medium --format github .github/workflows
