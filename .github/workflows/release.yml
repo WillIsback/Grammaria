@@ -23,10 +23,15 @@ env:
   # « latest », ni aux étiquettes major.minor, ni à la release « Latest ».
   PRERELEASE: ${{ contains(inputs.tag || github.ref_name, '-') }}
 
+# Aucun droit par défaut : chaque job déclare les siens.
+permissions: {}
+
 jobs:
   # Lancement manuel : refuser un tag mal formé ou déjà existant avant de construire.
   check-tag:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Vérifier le tag
         env:
@@ -48,6 +53,8 @@ jobs:
   ci:
     needs: check-tag
     uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
 
   # Application de bureau : seule une release signe les paquets Windows et
   # produit les signatures de mise à jour.
@@ -57,7 +64,14 @@ jobs:
     with:
       version: ${{ inputs.tag || github.ref_name }}
       sign: true
-    secrets: inherit
+    permissions:
+      contents: read
+    secrets:
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   release:
     needs: [check-tag, ci, desktop]
@@ -69,6 +83,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
@@ -146,6 +162,8 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
+          # Job de publication : aucun cache partagé avec les PR.
+          package-manager-cache: false
 
       - name: Manifeste de mise à jour (version stable uniquement)
         if: env.PRERELEASE != 'true'
