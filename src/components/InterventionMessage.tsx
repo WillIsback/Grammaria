@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
-import type { FormeChoix, Intervention, Reussite } from "../analysis/regles/intervention";
+import {
+  expliquer,
+  type FormeChoix,
+  type Intervention,
+  type Reussite,
+} from "../analysis/regles/intervention";
 import { SEUILS } from "../analysis/regles/seuils";
+import { answerRevision } from "../services/journal";
+import { RevisionQuestion } from "./RevisionQuestion";
 
 interface Props {
   intervention: Intervention | null;
@@ -33,49 +40,82 @@ export function Trou() {
 }
 
 /**
- * Message discret affiché près du bouton Copier : question du choix à deux
- * formes, explication après une mauvaise réponse, astuce d'une règle
- * signalée, réussite d'une règle acquise. Jamais de fenêtre : la copie n'est
- * pas retardée. La zone `role="status"` reste dans la page même vide, pour
+ * Message discret près du bouton Copier, un rendu court par type (#107), le
+ * même dans la fenêtre et dans la bulle : choix à deux formes, explication,
+ * astuce, rappel d'une règle acquise, faute d'attention, confirmation,
+ * réussite. Jamais de fenêtre : la copie n'est pas retardée. La zone `role="status"` reste dans la page même vide, pour
  * que son contenu soit annoncé quand il apparaît.
  */
 export function InterventionMessage({ intervention, reussites, formeChoisie, questionId }: Props) {
   const blocs: ReactNode[] = [];
+  const i =
+    intervention?.type === "choix" && formeChoisie && !formeChoisie.correcte
+      ? expliquer(intervention, formeChoisie)
+      : intervention;
 
-  if (intervention?.type === "choix") {
-    const bonne = intervention.formes.find((f) => f.correcte)?.texte ?? "";
+  if (i?.type === "choix") {
+    const bonne = i.formes.find((f) => f.correcte)?.texte ?? "";
     if (!formeChoisie) {
       blocs.push(
         <p key="choix" id={questionId} className={NEUTRAL} data-testid="intervention-choix">
-          <span className={LABEL}>Quelle forme est la bonne ?</span> « {intervention.avant}
+          <span className={LABEL}>Quelle forme est la bonne ?</span> « {i.avant}
           <Trou />
-          {intervention.apres} »{" "}
+          {i.apres} »{" "}
           <span className="text-gray-500 dark:text-gray-400">
             Les deux boutons copient le texte corrigé.
           </span>
         </p>,
       );
-    } else if (formeChoisie.correcte) {
+    } else {
       blocs.push(
         <p key="juste" className={SUCCESS} data-testid="intervention-juste">
           <span className="font-semibold">Bonne réponse : « {bonne} ».</span> Le texte corrigé est
           copié.
         </p>,
       );
-    } else {
-      blocs.push(
-        <p key="faux" className={NEUTRAL} data-testid="intervention-explication">
-          <span className={LABEL}>
-            Il fallait écrire « {bonne} », et non « {formeChoisie.texte} ».
-          </span>{" "}
-          {intervention.explication} Le texte corrigé est copié.
-        </p>,
-      );
     }
-  } else if (intervention?.type === "astuce") {
+  } else if (i?.type === "explication") {
+    blocs.push(
+      <p key="faux" className={NEUTRAL} data-testid="intervention-explication">
+        <span className={LABEL}>
+          Il fallait écrire « {i.bonne} », et non « {i.fautive} ».
+        </span>{" "}
+        {i.texte} {i.exemple && `Exemple : « ${i.exemple} » `}Le texte corrigé est copié.
+      </p>,
+    );
+  } else if (i?.type === "astuce") {
     blocs.push(
       <p key="astuce" className={NEUTRAL} data-testid="intervention-astuce">
-        <span className={LABEL}>Astuce · {intervention.titre}</span> — {intervention.texte}
+        <span className={LABEL}>Astuce · {i.titre}</span> — {i.texte}
+      </p>,
+    );
+  } else if (i?.type === "rappel_acquise") {
+    const q = i.question;
+    blocs.push(
+      q ? (
+        <RevisionQuestion
+          key={q.reviewId}
+          libelle="Vous l'aviez acquise"
+          question={q}
+          onAnswer={(correct) => void answerRevision(q.reviewId, correct).catch(() => undefined)}
+        />
+      ) : (
+        <p key="rappel" className={NEUTRAL} data-testid="intervention-rappel">
+          <span className={LABEL}>Vous l&apos;aviez acquise · {i.titre}</span> — {i.texte}
+        </p>
+      ),
+    );
+  } else if (i?.type === "attention") {
+    blocs.push(
+      <p key="attention" className={NEUTRAL} data-testid="intervention-attention">
+        <span className={LABEL}>Inattention · {i.titre}</span> — « {i.fautive} » pour « {i.corrigee}{" "}
+        » : vous l&apos;écrivez bien ailleurs dans ce texte.
+      </p>,
+    );
+  } else if (i?.type === "confirmation") {
+    blocs.push(
+      <p key="confirmation" className={SUCCESS} data-testid="intervention-confirmation">
+        Bien vu : « {i.titre} » est juste.
       </p>,
     );
   }

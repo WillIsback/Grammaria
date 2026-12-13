@@ -8,7 +8,14 @@
  * et les écrans de synthèse peuvent rejouer la même logique.
  */
 import { detecteEmplois } from "./emplois";
-import { estTurbo, jourMs, REGLES_HORS_CYCLE, SEUILS, type Seuils } from "./seuils";
+import {
+  ATTENTION_REPOUSSE_ACQUISITION,
+  estTurbo,
+  jourMs,
+  REGLES_HORS_CYCLE,
+  SEUILS,
+  type Seuils,
+} from "./seuils";
 
 export const ETATS_CYCLE = ["observee", "signalee", "travaillee", "acquise"] as const;
 export type EtatCycle = (typeof ETATS_CYCLE)[number];
@@ -52,8 +59,11 @@ export type RuleEvent =
   | { type: "astuce" }
   /** Le choix à deux formes a été proposé sur le bouton Copier. */
   | { type: "choix" }
-  /** Une question de révision a été posée pendant l'attente (issue #62). */
-  | { type: "revision" }
+  /**
+   * Une question de révision a été posée pendant l'attente (issue #62), un
+   * rappel après une rechute ou une faute d'attention (#107) : sollicitations.
+   */
+  | { type: "revision" | "rappel" | "attention" }
   /** L'utilisateur a cliqué l'une des deux formes. */
   | { type: "reponse"; correct: boolean };
 
@@ -185,7 +195,7 @@ export function appliquerEvenement(
       transitions.push({ ruleKey, at: now, type: "observee", from: null, to: "observee" });
     }
     next.occurrences += event.count;
-    next.lastFaultAt = now;
+    if (!event.attention || ATTENTION_REPOUSSE_ACQUISITION) next.lastFaultAt = now;
 
     if (event.attention) return { state: next, transitions };
     if (next.state === "observee") {
@@ -240,6 +250,8 @@ export function appliquerEvenement(
         transitions,
       };
     case "revision":
+    case "rappel":
+    case "attention":
       return { state: solliciter(state, now), transitions };
     case "reponse":
       return {

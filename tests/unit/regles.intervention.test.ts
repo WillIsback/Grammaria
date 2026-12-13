@@ -5,8 +5,13 @@ import {
   type Candidat,
   choisirIntervention,
   construireChoix,
+  expliquer,
+  identifier,
+  type InterventionChoix,
   type PassageCorrige,
   positionDansCorrige,
+  PRIORITE,
+  REPONSES,
 } from "../../src/analysis/regles/intervention";
 import { JOUR_MS, SEUILS } from "../../src/analysis/regles/seuils";
 
@@ -284,5 +289,128 @@ describe("choisirIntervention — position de l'astuce", () => {
     );
     const start = CORRIGE.indexOf("ont");
     expect(astuce).toMatchObject({ type: "astuce", position: { start, end: start + 3 } });
+  });
+});
+
+// Issue #107 : une réponse propre à chaque événement du journal.
+describe("REPONSES — table événement → intervention (#107)", () => {
+  it("fixe la réponse de chaque événement", () => {
+    expect(REPONSES).toEqual({
+      observee: null,
+      signalee: "astuce",
+      travaillee: "choix",
+      acquise: null,
+      reponse_fausse: "explication",
+      rechute: "rappel_acquise",
+      emploi: "confirmation",
+      attention: "attention",
+    });
+  });
+
+  it("priorité dans un texte : rechute, choix, astuce, attention, confirmation", () => {
+    expect(PRIORITE).toEqual(["rappel_acquise", "choix", "astuce", "attention", "confirmation"]);
+    const tous = [
+      candidat("E", "signalee", { tipsShown: 1 }, { passages: [], evenement: "emploi" }),
+      candidat("D", "signalee", {}, { evenement: "attention" }),
+      candidat("C", "signalee"),
+      candidat("B", "travaillee"),
+      candidat("PAIRE:on/ont", "signalee", { relapses: 1 }, { evenement: "rechute" }),
+    ];
+    const types: (string | undefined)[] = [];
+    for (let n = tous.length; n > 0; n--) {
+      types.push(choisirIntervention(tous.slice(0, n), ORIGINAL, NOW)?.type);
+    }
+    expect(types).toEqual(["rappel_acquise", "choix", "astuce", "attention", "confirmation"]);
+  });
+
+  it("une seule intervention, et le budget du jour s'applique à chaque événement", () => {
+    const dejaVue = { lastSolicitedAt: NOW - 60_000, solicitationsThatDay: 1 };
+    for (const evenement of ["rechute", "attention", "emploi"] as const) {
+      const c = candidat("PAIRE:on/ont", "signalee", dejaVue, { evenement });
+      expect(choisirIntervention([c], ORIGINAL, NOW)).toBeNull();
+    }
+    const intervention = choisirIntervention(
+      [
+        candidat("A", "signalee", dejaVue, { evenement: "rechute" }),
+        candidat("B", "signalee", {}, { evenement: "attention" }),
+      ],
+      ORIGINAL,
+      NOW,
+    );
+    expect(intervention).toMatchObject({ type: "attention", ruleKey: "B" });
+  });
+
+  it("une règle observée ne reçoit rien, même sur une faute d'attention", () => {
+    const c = candidat("A", "observee", {}, { evenement: "attention" });
+    expect(choisirIntervention([c], ORIGINAL, NOW)).toBeNull();
+  });
+
+  it("rechute : rappel « acquise », astuce et question de révision sur un exemple", () => {
+    const c = candidat("PAIRE:on/ont", "signalee", { relapses: 1 }, { evenement: "rechute" });
+    const rappel = choisirIntervention([c], ORIGINAL, NOW, () => 0);
+    expect(rappel).toMatchObject({
+      type: "rappel_acquise",
+      ruleKey: "PAIRE:on/ont",
+      texte: "Astuce de PAIRE:on/ont",
+      question: {
+        reviewId: 0,
+        avant: "Les clients ",
+        formes: [
+          { texte: "ont", correcte: true },
+          { texte: "on", correcte: false },
+        ],
+      },
+    });
+    // Sans phrase d'exemple pour la règle : le rappel, sans question.
+    const sans = candidat("A", "signalee", {}, { evenement: "rechute" });
+    expect(choisirIntervention([sans], ORIGINAL, NOW)).toMatchObject({ question: null });
+  });
+
+  it("faute d'attention : rappel bref sur la forme, sans fiche ni choix", () => {
+    const c = candidat("PAIRE:on/ont", "travaillee", {}, { evenement: "attention" });
+    expect(choisirIntervention([c], ORIGINAL, NOW, () => 0, SEUILS, CORRIGE)).toEqual({
+      type: "attention",
+      ruleKey: "PAIRE:on/ont",
+      titre: "PAIRE:on/ont",
+      fautive: "on",
+      corrigee: "ont",
+      position: { start: CORRIGE.indexOf("ont"), end: CORRIGE.indexOf("ont") + 3 },
+    });
+  });
+
+  it("emploi correct : confirmation brève", () => {
+    const c = candidat("A", "signalee", { tipsShown: 1 }, { passages: [], evenement: "emploi" });
+    expect(choisirIntervention([c], ORIGINAL, NOW)).toEqual({
+      type: "confirmation",
+      ruleKey: "A",
+      titre: "A",
+    });
+  });
+
+  it("mauvaise réponse au choix : la règle de la fiche et son exemple", () => {
+    const choix = choisirIntervention(
+      [candidat("PAIRE:on/ont", "travaillee")],
+      ORIGINAL,
+      NOW,
+      () => 0,
+    ) as InterventionChoix;
+    expect(choix.exemple).toBe("Les clients ont confirmé leur venue.");
+    expect(expliquer(choix, { texte: "on", correcte: false })).toEqual({
+      type: "explication",
+      ruleKey: "PAIRE:on/ont",
+      titre: "PAIRE:on/ont",
+      texte: "Astuce de PAIRE:on/ont",
+      exemple: "Les clients ont confirmé leur venue.",
+      bonne: "ont",
+      fautive: "on",
+    });
+  });
+
+  it("identifier : l'id de l'événement va au choix ou à la question du rappel", () => {
+    const choix = choisirIntervention([candidat("A", "travaillee")], ORIGINAL, NOW)!;
+    expect(identifier(choix, 7)).toMatchObject({ choiceId: 7 });
+    const c = candidat("PAIRE:on/ont", "signalee", {}, { evenement: "rechute" });
+    const rappel = choisirIntervention([c], ORIGINAL, NOW)!;
+    expect(identifier(rappel, 9)).toMatchObject({ question: { reviewId: 9 } });
   });
 });

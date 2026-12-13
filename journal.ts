@@ -69,6 +69,7 @@ import { mesurerTemoins } from "./src/analysis/progression/temoins.ts";
 import { choisirTendance, type TendanceRegle } from "./src/analysis/progression/tendance.ts";
 import { emploisDuTexte, estAttention } from "./src/analysis/regles/attention.ts";
 import type { RuleState } from "./src/analysis/regles/cycle.ts";
+import { identifier } from "./src/analysis/regles/intervention.ts";
 import type { QuestionRevision } from "./src/analysis/regles/revision.ts";
 import { JOUR_MS } from "./src/analysis/regles/seuils.ts";
 import { temoinsActifs } from "./src/analysis/regles/temoins.ts";
@@ -406,10 +407,10 @@ export class Journal {
       else this.badges.invalider();
       if (!plan) return sansSuivi();
       const { suivi: resultat, indexChoix } = plan;
-      if (indexChoix !== null && resultat.intervention?.type === "choix") {
-        // Le choix est identifié par l'id de son événement « choix ».
-        const choiceId = resultats[texte.length + indexChoix].lastInsertRowid;
-        return { ...resultat, intervention: { ...resultat.intervention, choiceId } };
+      if (indexChoix !== null && resultat.intervention) {
+        // Choix ou rappel : identifié par l'id de son événement (#107).
+        const id = resultats[texte.length + indexChoix].lastInsertRowid;
+        return { ...resultat, intervention: identifier(resultat.intervention, id) };
       }
       return resultat;
     });

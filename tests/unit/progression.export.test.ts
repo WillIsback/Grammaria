@@ -38,6 +38,8 @@ function journal(): EntreeMesure {
     ],
     events: [
       { at: jour(4), ruleKey: "PAIRE:a/à", type: "astuce" },
+      { at: jour(15), ruleKey: "PAIRE:a/à", type: "attention" },
+      { at: jour(16), ruleKey: "PAIRE:a/à", type: "confirmation" },
       { at: jour(5), ruleKey: "ACCORD_SUJET_VERBE", type: "astuce" },
       { at: jour(22), ruleKey: "ACCORD_SUJET_VERBE", type: "acquise" },
       { at: jour(3), ruleKey: "regle avec du texte", type: "astuce" },
@@ -144,8 +146,14 @@ describe("construireExport", () => {
       reponsesFausses: 0,
       rechutes: 0,
       semaineAcquisition: null,
+      // Réponses aux événements (#107), champ facultatif de la version 2.
+      reponses: { explication: 0, rappel: 0, confirmation: 1, attention: 1 },
     });
     expect(exp.regles[1].semaineAcquisition).toBe(3);
+    // Un export v2 antérieur à #107, sans ce champ, reste valide.
+    const ancien = structuredClone(exp);
+    for (const r of ancien.regles) delete r.reponses;
+    expect(validerExport(ancien).ok).toBe(true);
     expect(exp.synthese.acquises).toEqual({ total: 1, restees: 1, rechutes: 0 });
   });
 

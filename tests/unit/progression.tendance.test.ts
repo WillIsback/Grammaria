@@ -19,6 +19,7 @@ function regle(extra: Partial<MesureRegle> & { ruleKey: string }): MesureRegle {
     reponsesFausses: 0,
     rechutes: 0,
     acquiseLe: null,
+    reponses: { explication: 0, rappel: 0, confirmation: 0, attention: 0 },
     ...extra,
   };
 }

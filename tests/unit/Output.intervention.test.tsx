@@ -398,3 +398,94 @@ describe("Output — pas de résultat", () => {
     expect(screen.queryByRole("button", { name: /Copier/ })).toBeNull();
   });
 });
+
+// #107 : une réponse par événement, même composant dans la fenêtre et dans la bulle.
+vi.mock("../../src/services/journal", () => ({ answerRevision: vi.fn(() => Promise.resolve()) }));
+
+describe.each([
+  ["fenêtre", false],
+  ["bulle", true],
+])("Output — réponses aux événements du journal (#107), %s", (_nom, bulle) => {
+  const copier = bulle ? "Remplacer" : "Copier";
+
+  it("mauvaise réponse : la règle de la fiche et son exemple", () => {
+    const choix = { ...CHOIX, exemple: "Les clients ont confirmé leur venue." };
+    render(<Output {...props({ bulle, intervention: choix })} />);
+    fireEvent.click(screen.getByRole("button", { name: `${copier} avec « on »` }));
+    const statut = screen.getByTestId("intervention-explication");
+    expect(statut.textContent).toContain("Il fallait écrire « ont », et non « on ».");
+    expect(statut.textContent).toContain("Exemple : « Les clients ont confirmé leur venue. »");
+    expect(screen.getAllByRole("button", { name: copier })).toHaveLength(1);
+  });
+
+  it("rechute : « Vous l'aviez acquise » et une question de révision, Copier actif", async () => {
+    const { answerRevision } = await import("../../src/services/journal");
+    const p = props({
+      bulle,
+      intervention: {
+        type: "rappel_acquise",
+        ruleKey: "PAIRE:on/ont",
+        titre: "on / ont",
+        texte: "Remplacez par « avaient ».",
+        question: {
+          reviewId: 5,
+          ruleKey: "PAIRE:on/ont",
+          titre: "on / ont",
+          explication: "Remplacez par « avaient ».",
+          avant: "Les clients ",
+          apres: " confirmé leur venue.",
+          formes: [
+            { texte: "ont", correcte: true },
+            { texte: "on", correcte: false },
+          ],
+        },
+      },
+    });
+    render(<Output {...p} />);
+    expect(screen.getByRole("status").textContent).toContain("Vous l'aviez acquise · on / ont");
+    fireEvent.click(screen.getByRole("button", { name: copier }));
+    expect(p.onCopy).toHaveBeenCalledWith(TEXTE);
+    fireEvent.click(screen.getByRole("button", { name: "ont" }));
+    expect(answerRevision).toHaveBeenCalledWith(5, true);
+    expect(screen.getByTestId("revision-retour").textContent).toContain("Bonne réponse");
+  });
+
+  it("faute d'attention : rappel bref, forme surlignée, sans fiche", () => {
+    const start = TEXTE.indexOf("ont");
+    const { container } = render(
+      <Output
+        {...props({
+          bulle,
+          intervention: {
+            type: "attention",
+            ruleKey: "PAIRE:on/ont",
+            titre: "on / ont",
+            fautive: "on",
+            corrigee: "ont",
+            position: { start, end: start + 3 },
+          },
+        })}
+      />,
+    );
+    const texte = screen.getByTestId("intervention-attention").textContent;
+    expect(texte).toContain("Inattention · on / ont");
+    expect(texte).toContain("« on » pour « ont »");
+    expect(texte).not.toContain("avaient");
+    expect(container.querySelector("mark")?.textContent).toBe("ont");
+  });
+
+  it("emploi correct après une astuce : confirmation brève, sans badge", () => {
+    render(
+      <Output
+        {...props({
+          bulle,
+          intervention: { type: "confirmation", ruleKey: "PAIRE:on/ont", titre: "on / ont" },
+        })}
+      />,
+    );
+    expect(screen.getByTestId("intervention-confirmation").textContent).toBe(
+      "Bien vu : « on / ont » est juste.",
+    );
+    expect(screen.queryByText(/badge/i)).toBeNull();
+  });
+});

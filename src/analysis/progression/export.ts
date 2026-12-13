@@ -19,7 +19,14 @@ import { FICHES } from "../fiches";
 import { ETATS_CYCLE, type EtatCycle } from "../regles/cycle";
 import { SEUILS } from "../regles/seuils";
 import { groupeDe, temoinsActifs } from "../regles/temoins";
-import { calculerMesure, type EntreeMesure, type MesureRegle, type SyntheseGroupe } from "./mesure";
+import {
+  calculerMesure,
+  type EntreeMesure,
+  type MesureRegle,
+  REPONSES_JOURNAL,
+  type ReponseJournal,
+  type SyntheseGroupe,
+} from "./mesure";
 import { MESURE } from "./reglages";
 import { mesurerTemoins } from "./temoins";
 
@@ -78,6 +85,8 @@ export interface RegleExport {
   rechutes: number;
   /** Semaine relative de la première acquisition ; null si jamais acquise. */
   semaineAcquisition: number | null;
+  /** Réponses aux événements (#107) ; absent d'un export antérieur. */
+  reponses?: Record<ReponseJournal, number>;
 }
 
 /** Version 2 : une règle témoin (#93), quand le tirage est actif. */
@@ -246,6 +255,7 @@ export function construireExport(entree: EntreeExport): ExportBeta {
     reponsesFausses: r.reponsesFausses,
     rechutes: r.rechutes,
     semaineAcquisition: r.acquiseLe === null ? null : borner(semaine(r.acquiseLe)),
+    reponses: r.reponses,
   });
 
   return {
@@ -312,6 +322,7 @@ const SEUILS_CYCLE_AJOUTES: readonly string[] = [
   "revisionIntervalleMaxJours",
   "partDiffereePourcent",
   "differeJours",
+  "confirmationsParRegleEtParJour",
 ];
 
 const VOLUME = entiers(["textes", "mots", "fautes"]);
@@ -355,6 +366,7 @@ const SCHEMA_EXPORT: Schema = objet({
       reponsesFausses: entier,
       rechutes: entier,
       semaineAcquisition: { type: "ou-nul", schema: entier },
+      reponses: { type: "optionnel", schema: entiers(REPONSES_JOURNAL) },
     }),
   },
   temoins: {

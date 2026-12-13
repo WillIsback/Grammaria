@@ -46,6 +46,8 @@ export const SEUILS = {
    * jour calendaire. Au-delà, le bouton Copier reste normal.
    */
   sollicitationsParRegleEtParJour: 1,
+  /** Confirmations d'un emploi correct après une astuce (#107), par règle et par jour. */
+  confirmationsParRegleEtParJour: 1,
 
   /**
    * Question de révision posée pendant l'attente de la correction (issue #62).
@@ -73,6 +75,13 @@ export const SEUILS = {
   /** Longueur maximale de l'extrait de phrase affiché de chaque côté de la forme. */
   choixContexteMax: 60,
 } as const;
+
+/**
+ * Une faute d'attention (#108) repousse-t-elle l'acquisition ? Non par défaut
+ * (#107, décision en attente de Will) : elle est comptée, mais la date de
+ * dernière faute de la règle ne bouge pas. Mettre `true` pour l'inverser.
+ */
+export const ATTENTION_REPOUSSE_ACQUISITION: boolean = false;
 
 /** Notion des fautes de frappe (mots mal orthographiés, #86). */
 export const REGLE_ORTHOGRAPHE = "ORTHOGRAPHE";

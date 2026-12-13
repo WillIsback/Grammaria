@@ -199,6 +199,20 @@ describe("Journal — aucun texte de l'utilisateur enregistré (#32)", () => {
       expect(types).toContain("choix");
       reponses.push(await appel("/api/rules/answer", { choiceId, correct: true }));
 
+      // 5. Réponses de #107 : faute d'attention, puis confirmation d'un emploi correct.
+      const suivants: (string | null)[] = [];
+      for (const [i, texte] of [
+        [`Ils ont vu ${DANS_LE_CHOIX}, ils on fini.`, `Ils ont vu ${DANS_LE_CHOIX}, ils ont fini.`],
+        [`Ils ont vu ${DANS_LE_CHOIX} hier.`, `Ils ont vu ${DANS_LE_CHOIX} hier.`],
+      ].entries()) {
+        maintenant = jour(SEUILS.astucesAvantTravail + 2 + i) + 1000;
+        const corps = JSON.parse(await corriger(texte[0], texte[1])) as {
+          intervention: { type: string } | null;
+        };
+        suivants.push(corps.intervention?.type ?? null);
+      }
+      expect(suivants).toEqual(["attention", "confirmation"]);
+
       // Toutes les routes de consultation.
       for (const route of [
         "/api/progress/export",
