@@ -48,6 +48,7 @@ export default defineConfig({
           label: "Utiliser",
           items: [
             { label: "Corriger un texte", link: "/docs/utiliser/corriger/" },
+            { label: "Corriger dans vos applications", link: "/docs/utiliser/corriger-partout/" },
             { label: "Corrections et fiches de règles", link: "/docs/utiliser/corrections/" },
             { label: "Note et journal des fautes", link: "/docs/utiliser/note-et-journal/" },
             { label: "Progression", link: "/docs/utiliser/progression/" },
