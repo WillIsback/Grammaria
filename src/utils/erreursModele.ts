@@ -82,7 +82,7 @@ export function messageErreurModele(cause: CauseErreurModele, modifiable: boolea
         ? "Le modèle demandé est introuvable. Vérifiez son adresse dans Paramètres → IA, puis choisissez un modèle dans la liste."
         : "Le modèle demandé est introuvable. Choisissez-en un autre dans Paramètres → IA.";
     case "quota":
-      return "Le quota du modèle est atteint. Réessayez dans quelques minutes.";
+      return "Trop de demandes en peu de temps (quota du modèle ou limite du serveur). Réessayez dans quelques minutes.";
     case "indisponible":
       return "Le service du modèle est momentanément indisponible. Réessayez dans un instant.";
     case "certificat":

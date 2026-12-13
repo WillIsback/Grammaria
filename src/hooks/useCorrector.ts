@@ -6,9 +6,23 @@ import { runLanguageTool } from "../services/languagetool";
 import type { CorrectionEntry, CorrectionSettings, CorrectionStats, LTMatch } from "../types";
 import { ErreurCorrection, MESSAGE_ECHEC_CORRECTION } from "../utils/erreursModele";
 import { correctText } from "../utils/llm";
+import { getCurrentModel } from "../utils/models";
 import { MAX_CONTENT_LENGTH, prepareInput } from "../utils/sanitize";
 
 const SETTINGS_KEY = "grammaria:settings";
+
+/**
+ * Dernières corrections gardées en mémoire (#124) : un texte identique, avec
+ * les mêmes réglages et le même modèle, reprend son résultat sans appel au
+ * modèle ni nouvelle écriture au journal. Rien n'est écrit sur disque.
+ */
+const CACHE_MAX = 5;
+interface ResultatEnCache {
+  outputText: string;
+  corrections: CorrectionEntry[];
+  analysis: AnalysisResponse;
+  stats: CorrectionStats;
+}
 
 const DEFAULT_SETTINGS: CorrectionSettings = {
   mode: "formel",
@@ -72,6 +86,7 @@ export function useCorrector() {
   });
 
   const isRunningRef = useRef(false);
+  const cacheRef = useRef(new Map<string, ResultatEnCache>());
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Charger les settings sauvegardés
@@ -115,122 +130,148 @@ export function useCorrector() {
     setErrorDetails(null);
   }, []);
 
-  const handleCorrect = useCallback(async () => {
-    if (isRunningRef.current) return;
-    if (!textContent.trim()) {
-      setError("Veuillez entrer du texte");
-      setErrorDetails(null);
-      return;
-    }
-
-    isRunningRef.current = true;
-    setIsLoadingText(true);
-    setIsWriting(true);
-    setIsLoadingCorrections(false);
-    clearResult();
-
-    abortControllerRef.current = new AbortController();
-
-    // Question de révision (issue #62) : demandée en parallèle, jamais attendue.
-    // Si elle arrive, elle tient lieu de sollicitation pour ce texte.
-    if (settings.revisionQuestion !== false) {
-      const controleur = abortControllerRef.current;
-      void fetchRevision(controleur.signal).then((question) => {
-        if (!question || abortControllerRef.current !== controleur) return;
-        revisionPoseeRef.current = true;
-        setRevision(question);
-      });
-    }
-
-    try {
-      // Le LLM ne renvoie que le texte corrigé. Le correcteur grammatical
-      // intégré tourne en parallèle sur le texte d'origine pour classer les
-      // fautes. Les trois étapes (détection, correction, analyse) reçoivent le
-      // même texte préparé : sinon une coupe ou un caractère retiré
-      // apparaîtrait comme une correction, voire comme une faute.
-      const signal = abortControllerRef.current.signal;
-      const input = prepareInput(textContent);
-      // Avertissements cumulés, affichés ensemble.
-      const notices: string[] = [];
-      const notify = (notice: string) => {
-        notices.push(notice);
-        setAnalysisNotice(notices.join(" "));
-      };
-      if (input.truncated) {
-        notify(
-          `Le texte dépasse ${MAX_CONTENT_LENGTH.toLocaleString("fr-FR")} caractères : ` +
-            `seuls les ${input.text.length.toLocaleString("fr-FR")} premiers ont été corrigés ` +
-            `(sur ${input.originalLength.toLocaleString("fr-FR")}).`,
-        );
+  /** Lance la correction ; Maj+clic (`shiftKey`) ignore le cache et corrige à nouveau. */
+  const handleCorrect = useCallback(
+    async (event?: { shiftKey?: boolean }) => {
+      if (isRunningRef.current) return;
+      if (!textContent.trim()) {
+        setError("Veuillez entrer du texte");
+        setErrorDetails(null);
+        return;
       }
-      const ltPromise: Promise<LTMatch[] | null> = runLanguageTool(input.text, signal).catch(
-        () => null,
-      );
-
-      const { text: finalText, duration } = await correctText(input.text, settings, {
-        onText: (text) => {
-          if (!text) return;
-          setOutputText(text);
-          setIsLoadingText(false);
-        },
-      });
-
-      if (!finalText || finalText.trim().length === 0) {
-        throw new ErreurCorrection(
-          "Le modèle a renvoyé une réponse vide. Réessayez dans un instant.",
-          "Réponse vide du modèle.",
+      const cle = `${getCurrentModel()}\n${JSON.stringify(settings)}\n${prepareInput(textContent).text}`;
+      const enCache = event?.shiftKey ? undefined : cacheRef.current.get(cle);
+      if (enCache) {
+        clearResult();
+        setOutputText(enCache.outputText);
+        setCorrections(enCache.corrections);
+        setAnalysis(enCache.analysis);
+        setStats(enCache.stats);
+        setAnalysisNotice(
+          "Texte déjà corrigé : résultat repris sans nouvel appel au modèle. Maj+clic pour corriger à nouveau.",
         );
+        return;
       }
 
-      setOutputText(finalText);
-      setIsLoadingText(false);
-      setIsWriting(false);
-      setIsLoadingCorrections(true);
-      setStats((prev) => ({ ...prev, processingTime: duration }));
+      isRunningRef.current = true;
+      setIsLoadingText(true);
+      setIsWriting(true);
+      setIsLoadingCorrections(false);
+      clearResult();
 
-      // Le texte corrigé est déjà affiché : un échec de l'analyse ne doit
-      // jamais bloquer la copie.
+      abortControllerRef.current = new AbortController();
+
+      // Question de révision (issue #62) : demandée en parallèle, jamais attendue.
+      // Si elle arrive, elle tient lieu de sollicitation pour ce texte.
+      if (settings.revisionQuestion !== false) {
+        const controleur = abortControllerRef.current;
+        void fetchRevision(controleur.signal).then((question) => {
+          if (!question || abortControllerRef.current !== controleur) return;
+          revisionPoseeRef.current = true;
+          setRevision(question);
+        });
+      }
+
       try {
-        const matches = await ltPromise;
-        if (matches === null) {
+        // Le LLM ne renvoie que le texte corrigé. Le correcteur grammatical
+        // intégré tourne en parallèle sur le texte d'origine pour classer les
+        // fautes. Les trois étapes (détection, correction, analyse) reçoivent le
+        // même texte préparé : sinon une coupe ou un caractère retiré
+        // apparaîtrait comme une correction, voire comme une faute.
+        const signal = abortControllerRef.current.signal;
+        const input = prepareInput(textContent);
+        // Avertissements cumulés, affichés ensemble.
+        const notices: string[] = [];
+        const notify = (notice: string) => {
+          notices.push(notice);
+          setAnalysisNotice(notices.join(" "));
+        };
+        if (input.truncated) {
           notify(
-            "Le correcteur grammatical est indisponible : l'analyse des fautes est partielle.",
+            `Le texte dépasse ${MAX_CONTENT_LENGTH.toLocaleString("fr-FR")} caractères : ` +
+              `seuls les ${input.text.length.toLocaleString("fr-FR")} premiers ont été corrigés ` +
+              `(sur ${input.originalLength.toLocaleString("fr-FR")}).`,
           );
         }
-        const result = await analyzeCorrection(
-          input.text,
-          finalText,
-          matches ?? [],
-          signal,
-          revisionPoseeRef.current,
+        const ltPromise: Promise<LTMatch[] | null> = runLanguageTool(input.text, signal).catch(
+          () => null,
         );
-        // Pas d'astuce dans la liste : elle ne vient que de l'intervention,
-        // dans le budget de trois règles travaillées (#122).
-        const entries = result.corrections.map(describeCorrection);
-        setAnalysis(result);
-        setCorrections(entries);
-        setStats((prev) => ({ ...prev, modificationCount: entries.length }));
-      } catch (analysisError) {
-        if (analysisError instanceof Error && analysisError.name === "AbortError") return;
-        notify("L'analyse des fautes est indisponible pour ce texte.");
+
+        const { text: finalText, duration } = await correctText(input.text, settings, {
+          onText: (text) => {
+            if (!text) return;
+            setOutputText(text);
+            setIsLoadingText(false);
+          },
+        });
+
+        if (!finalText || finalText.trim().length === 0) {
+          throw new ErreurCorrection(
+            "Le modèle a renvoyé une réponse vide. Réessayez dans un instant.",
+            "Réponse vide du modèle.",
+          );
+        }
+
+        setOutputText(finalText);
+        setIsLoadingText(false);
+        setIsWriting(false);
+        setIsLoadingCorrections(true);
+        setStats((prev) => ({ ...prev, processingTime: duration }));
+
+        // Le texte corrigé est déjà affiché : un échec de l'analyse ne doit
+        // jamais bloquer la copie.
+        try {
+          const matches = await ltPromise;
+          if (matches === null) {
+            notify(
+              "Le correcteur grammatical est indisponible : l'analyse des fautes est partielle.",
+            );
+          }
+          const result = await analyzeCorrection(
+            input.text,
+            finalText,
+            matches ?? [],
+            signal,
+            revisionPoseeRef.current,
+          );
+          // Pas d'astuce dans la liste : elle ne vient que de l'intervention,
+          // dans le budget de trois règles travaillées (#122).
+          const entries = result.corrections.map(describeCorrection);
+          setAnalysis(result);
+          setCorrections(entries);
+          setStats((prev) => ({ ...prev, modificationCount: entries.length }));
+          const cache = cacheRef.current;
+          cache.delete(cle);
+          cache.set(cle, {
+            outputText: finalText,
+            corrections: entries,
+            analysis: result,
+            stats: { processingTime: duration, modificationCount: entries.length },
+          });
+          if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
+        } catch (analysisError) {
+          if (analysisError instanceof Error && analysisError.name === "AbortError") return;
+          notify("L'analyse des fautes est indisponible pour ce texte.");
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+        // Message simple ; le détail technique est replié sous « Détails ».
+        if (err instanceof ErreurCorrection) {
+          setError(err.message);
+          setErrorDetails(err.details || null);
+        } else {
+          setError(err instanceof Error ? err.message : MESSAGE_ECHEC_CORRECTION);
+        }
+      } finally {
+        isRunningRef.current = false;
+        setIsLoadingText(false);
+        setIsWriting(false);
+        setIsLoadingCorrections(false);
+        abortControllerRef.current = null;
       }
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") return;
-      // Message simple ; le détail technique est replié sous « Détails ».
-      if (err instanceof ErreurCorrection) {
-        setError(err.message);
-        setErrorDetails(err.details || null);
-      } else {
-        setError(err instanceof Error ? err.message : MESSAGE_ECHEC_CORRECTION);
-      }
-    } finally {
-      isRunningRef.current = false;
-      setIsLoadingText(false);
-      setIsWriting(false);
-      setIsLoadingCorrections(false);
-      abortControllerRef.current = null;
-    }
-  }, [textContent, settings, clearResult]);
+    },
+    [textContent, settings, clearResult],
+  );
 
   const handleReset = useCallback(() => {
     setTextContent("");

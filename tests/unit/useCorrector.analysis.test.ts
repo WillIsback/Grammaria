@@ -309,3 +309,67 @@ describe("useCorrector — texte préparé et troncature", () => {
     });
   });
 });
+
+describe("useCorrector — cache de la correction (#124)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", {
+      getItem: vi.fn().mockReturnValue(null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+      clear: vi.fn(),
+    });
+  });
+
+  const analyse = {
+    corrections: [{ avant: "on", apres: "ont", faults: [], fiche: null }],
+    wordCount: 5,
+    faultCount: 1,
+    unclassifiedCount: 0,
+    score: 0,
+    week: { texts: 1, words: 5, faults: 1, score: 10 },
+  };
+  const fetchMock = () =>
+    vi.fn((url: string) => json(url === "/api/check" ? { matches: [] } : analyse));
+  const appels = (f: ReturnType<typeof vi.fn>, url: string) =>
+    f.mock.calls.filter(([u]) => u === url).length;
+
+  it("un texte déjà corrigé reprend son résultat : ni modèle, ni journal", async () => {
+    const f = fetchMock();
+    const result = await runCorrection(f);
+    const { correctText } = await import("../../src/utils/llm");
+    vi.mocked(correctText).mockClear();
+    await act(async () => {
+      await result.current.handleCorrect();
+    });
+    expect(correctText).not.toHaveBeenCalled();
+    expect(appels(f, "/api/analyze")).toBe(1);
+    expect(result.current.outputText).toBe(CORRECTED);
+    expect(result.current.corrections).toEqual([
+      { avant: "on", apres: "ont", regle: "Non classé" },
+    ]);
+    expect(result.current.analysisNotice).toContain("déjà corrigé");
+  });
+
+  it("un texte modifié, des réglages changés ou Maj+clic relancent la correction", async () => {
+    const f = fetchMock();
+    const result = await runCorrection(f);
+    const { correctText } = await import("../../src/utils/llm");
+    const corriger = async (event?: { shiftKey: boolean }) => {
+      await act(async () => {
+        await result.current.handleCorrect(event);
+      });
+    };
+    vi.mocked(correctText).mockClear();
+    await corriger({ shiftKey: true });
+    await act(async () => {
+      result.current.setTextContent(`${ORIGINAL} Encore.`);
+    });
+    await corriger();
+    await act(async () => {
+      result.current.setSettings((s) => ({ ...s, mode: "informel" }));
+    });
+    await corriger();
+    expect(correctText).toHaveBeenCalledTimes(3);
+    expect(appels(f, "/api/analyze")).toBe(4);
+  });
+});
