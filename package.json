@@ -27,7 +27,7 @@
     "@opentelemetry/resources": "^2.8.0",
     "@opentelemetry/sdk-trace-base": "^2.8.0",
     "diff-match-patch": "^1.0.5",
-    "openai": "^6.44.0",
+    "openai": "^7.71.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
