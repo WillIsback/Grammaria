@@ -12,6 +12,9 @@
 
 use serde::Serialize;
 
+/// Grammaria elle-même (`mainBinaryName`) : jamais cible du raccourci (#176).
+const SOI: &str = "grammaria";
+
 /// Mises en avant quand elles sont présentes.
 const SUGGEREES: [&str; 3] = ["firefox", "thunderbird", "notepad++"];
 
@@ -87,6 +90,7 @@ fn executable(exec: &str) -> Option<String> {
 
 /// Dédoublonne par identifiant, suggérées d'abord, puis par nom.
 fn ranger(mut apps: Vec<Application>) -> Vec<Application> {
+    apps.retain(|a| a.id != SOI);
     apps.sort_by(|a, b| a.id.cmp(&b.id));
     apps.dedup_by(|a, b| a.id == b.id);
     apps.sort_by(|a, b| {
@@ -100,6 +104,14 @@ fn ranger(mut apps: Vec<Application>) -> Vec<Application> {
 /// Applications installées.
 pub fn detecter() -> Vec<Application> {
     ranger(systeme::detecter())
+}
+
+/// Nom affiché de l'application `id` (celui de la liste), sinon l'identifiant.
+pub fn nom(id: &str) -> String {
+    systeme::detecter()
+        .into_iter()
+        .find(|a| a.id == id)
+        .map_or_else(|| id.to_string(), |a| a.nom)
 }
 
 /// Identifiant de l'application au premier plan, si on sait le lire.
@@ -309,9 +321,10 @@ mod tests {
     }
 
     #[test]
-    fn suggerees_d_abord_sans_doublon() {
+    fn suggerees_d_abord_sans_doublon_ni_grammaria() {
         let apps = ranger(vec![
             Application::new("zed".into(), "Zed"),
+            Application::new("grammaria".into(), "Grammaria"),
             Application::new("firefox".into(), "Firefox"),
             Application::new("firefox".into(), "Firefox ESR"),
             Application::new("abiword".into(), "AbiWord"),

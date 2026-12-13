@@ -29,7 +29,9 @@ use tauri::{
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_clipboard_manager::ClipboardExt;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
+use tauri_plugin_global_shortcut::{
+    Code, GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState,
+};
 
 use crate::applications::{self, Application};
 use crate::logs;
@@ -39,6 +41,13 @@ pub const FICHIER: &str = "integration.json";
 pub const ARG_ARRIERE_PLAN: &str = "--arriere-plan";
 const ICONE: &str = "grammaria";
 const BULLE: &str = "bulle";
+const LARGEUR_BULLE: f64 = 440.0;
+/// Hauteur de départ et bornes ; la bulle s'ajuste ensuite à son contenu (#175).
+const HAUTEUR_BULLE: (f64, f64, f64) = (160.0, 96.0, 560.0);
+/// Échap ferme la bulle même quand le gestionnaire de fenêtres lui refuse le focus (#174).
+fn echap() -> Shortcut {
+    Shortcut::new(None, Code::Escape)
+}
 
 /// Réglages d'intégration, tous coupés par défaut.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,10 +133,14 @@ pub fn installer(app: &AppHandle) -> tauri::Result<()> {
 /// pour que Ctrl+C ne se combine pas avec les touches du raccourci.
 pub fn plugin_raccourci() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
-        .with_handler(|app, _raccourci, evenement: ShortcutEvent| {
+        .with_handler(|app, raccourci, evenement: ShortcutEvent| {
             if evenement.state == ShortcutState::Released {
                 let app = app.clone();
-                std::thread::spawn(move || capturer(&app));
+                let echap = *raccourci == echap();
+                std::thread::spawn(move || match echap {
+                    true => terminer(&app, None),
+                    false => capturer(&app),
+                });
             }
         })
         .build()
@@ -216,7 +229,7 @@ fn capturer(app: &AppHandle) {
         Some(id) if applications::autorisee(&id, &autorisees) => copier_selection(app),
         id => Capture {
             selection: Selection::Refusee {
-                application: id.unwrap_or_default(),
+                application: id.map(|id| applications::nom(&id)).unwrap_or_default(),
             },
             origine: None,
         },
@@ -290,7 +303,8 @@ fn ouvrir_bulle(app: &AppHandle) -> tauri::Result<()> {
     if let Some(ancienne) = app.get_webview_window(BULLE) {
         ancienne.destroy()?;
     }
-    let (largeur, hauteur) = (440.0, 380.0);
+    // Placée pour tenir à l'écran à sa hauteur maximale : l'ajuster ne la déplace pas.
+    let (largeur, (hauteur, _, hauteur_max)) = (LARGEUR_BULLE, HAUTEUR_BULLE);
     let mut position = (100.0, 100.0);
     if let Ok(curseur) = app.cursor_position() {
         if let Ok(Some(ecran)) = app.monitor_from_point(curseur.x, curseur.y) {
@@ -301,12 +315,12 @@ fn ouvrir_bulle(app: &AppHandle) -> tauri::Result<()> {
             let (cx, cy) = ((curseur.x - ox) / echelle, (curseur.y - oy) / echelle);
             position = (
                 ox / echelle + (cx + 12.0).min(largeur_ecran - largeur).max(0.0),
-                oy / echelle + (cy + 12.0).min(hauteur_ecran - hauteur).max(0.0),
+                oy / echelle + (cy + 12.0).min(hauteur_ecran - hauteur_max).max(0.0),
             );
         }
     }
     let page = WebviewUrl::App("index.html?vue=bulle".into());
-    crate::proteger(WebviewWindowBuilder::new(app, BULLE, page))
+    let bulle = crate::proteger(WebviewWindowBuilder::new(app, BULLE, page))
         .title("Grammaria")
         .decorations(false)
         .always_on_top(true)
@@ -316,6 +330,17 @@ fn ouvrir_bulle(app: &AppHandle) -> tauri::Result<()> {
         .position(position.0, position.1)
         .focused(true)
         .build()?;
+    // Le gestionnaire de fenêtres peut ignorer `focused` : on redemande, et Échap
+    // est pris au niveau du système le temps de la bulle.
+    std::thread::spawn(move || {
+        for _ in 0..3 {
+            sleep(Duration::from_millis(80));
+            if bulle.is_focused().unwrap_or(true) || bulle.set_focus().is_err() {
+                break;
+            }
+        }
+    });
+    let _ = app.global_shortcut().register(echap());
     Ok(())
 }
 
@@ -337,6 +362,7 @@ fn terminer(app: &AppHandle, texte: Option<String>) {
     if let Some(bulle) = app.get_webview_window(BULLE) {
         let _ = bulle.destroy();
     }
+    let _ = app.global_shortcut().unregister(echap());
     let app = app.clone();
     std::thread::spawn(move || {
         if let Some(texte) = texte {
@@ -391,9 +417,6 @@ pub fn integration_enregistrer(
     if let Some(texte) = &reglages.raccourci {
         lire_raccourci(texte)?;
     }
-    if let Some(texte) = &reglages.raccourci {
-        lire_raccourci(texte)?;
-    }
     etat.enregistrer(&reglages)
         .inspect_err(|erreur| logs::echec_commande("integration_enregistrer", erreur))?;
     appliquer(&app, &reglages)?;
@@ -433,6 +456,19 @@ pub fn integration_fermer(app: AppHandle, fenetre: WebviewWindow) -> Result<(), 
     bulle_seulement(&fenetre)?;
     terminer(&app, None);
     Ok(())
+}
+
+/// Ajuste la hauteur de la bulle à son contenu, dans ses bornes (bulle seulement).
+#[tauri::command]
+pub fn integration_ajuster(fenetre: WebviewWindow, hauteur: f64) -> Result<(), String> {
+    bulle_seulement(&fenetre)?;
+    let (_, min, max) = HAUTEUR_BULLE;
+    fenetre
+        .set_size(tauri::LogicalSize::new(
+            LARGEUR_BULLE,
+            hauteur.clamp(min, max),
+        ))
+        .map_err(|e| e.to_string())
 }
 
 /// Vrai sous Wayland : la rubrique Applications l'explique.

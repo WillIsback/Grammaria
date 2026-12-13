@@ -29,6 +29,7 @@ fn main() {
             "integration_selection",
             "integration_remplacer",
             "integration_fermer",
+            "integration_ajuster",
             "integration_wayland",
             "autotest_config",
             "autotest_terminer",

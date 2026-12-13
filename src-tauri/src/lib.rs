@@ -91,6 +91,7 @@ pub fn run() {
             integration::integration_selection,
             integration::integration_remplacer,
             integration::integration_fermer,
+            integration::integration_ajuster,
             integration::integration_wayland,
             // Inertes sans GRAMMARIA_AUTOTEST_OUT (voir autotest.rs).
             autotest::autotest_config,
@@ -337,7 +338,7 @@ mod tests {
             .collect();
         declared.sort_unstable();
         assert_eq!(declared, commandes_enregistrees());
-        assert_eq!(declared.len(), 27);
+        assert_eq!(declared.len(), 28);
     }
 
     fn json(text: &str) -> Value {
@@ -373,7 +374,7 @@ mod tests {
             .collect();
         attendues.sort_unstable();
         assert_eq!(permissions, attendues);
-        assert_eq!(permissions.len(), 24);
+        assert_eq!(permissions.len(), 25);
     }
 
     /// Une seule capability, déclarée explicitement : un fichier ajouté au

@@ -52,3 +52,6 @@ export const remplacerSelection = (texte: string) =>
 
 /** Bulle : ferme sans rien changer. */
 export const fermerBulle = () => invoke<void>("integration_fermer");
+
+/** Bulle : hauteur ajustée à son contenu (bornée côté Rust). */
+export const ajusterBulle = (hauteur: number) => invoke<void>("integration_ajuster", { hauteur });

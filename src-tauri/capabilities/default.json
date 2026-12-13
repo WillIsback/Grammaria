@@ -28,6 +28,7 @@
     "allow-integration-selection",
     "allow-integration-remplacer",
     "allow-integration-fermer",
+    "allow-integration-ajuster",
     "allow-integration-wayland"
   ]
 }
