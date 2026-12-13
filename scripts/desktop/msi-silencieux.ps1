@@ -3,7 +3,8 @@
   Vérifie le .msi de Grammaria en mode silencieux (#100) : installation par machine,
   lancement, mise à jour par un second .msi, désinstallation. En administrateur, sur un
   poste sans Grammaria (runner windows-latest de build-desktop). -Precedente : -Msi est
-  une release antérieure au lot 0.11.0, sans hôte natif ni stratégies. Sortie non nulle
+  une release antérieure au lot 0.11.0 (sans hôte natif ni stratégies, et qui peut
+  s'installer sous LocalAppData après NSIS, #181) : seul le .msi du lot est vérifié en entier. Sortie non nulle
   au premier échec ; journaux msiexec dans -Journaux.
 .EXAMPLE
   .\msi-silencieux.ps1 -Msi .\Grammaria_0.11.0-1_x64_fr-FR.msi -MiseAJour .\Grammaria_0.11.0-2_x64_fr-FR.msi
@@ -38,9 +39,9 @@ function Get-Installation {
     Where-Object DisplayName -eq 'Grammaria')
 }
 function Test-Installe([switch]$Complet) {
-  Assert-Condition (Test-Path $exe) "$exe présent"
   Assert-Condition ((Get-Installation).Count -eq 1) "une seule installation : $((Get-Installation).DisplayVersion)"
   if (-not $Complet) { return }
+  Assert-Condition (Test-Path $exe) "$exe présent"
   foreach ($cle in $cles) {
     $manifeste = (Get-ItemProperty $cle -ErrorAction SilentlyContinue).'(default)'
     Assert-Condition ($manifeste -and (Test-Path $manifeste)) "$cle -> $manifeste"
@@ -55,15 +56,18 @@ Invoke-Msiexec 'installation' @('/i', "`"$((Resolve-Path $Msi).Path)`"", 'AUTOST
 Test-Installe -Complet:(-not $Precedente)
 $avant = (Get-Installation).DisplayVersion
 
-$app = Start-Process $exe -PassThru
-Start-Sleep -Seconds 10
-Assert-Condition (-not $app.HasExited) 'Grammaria toujours lancé après 10 s'
-Stop-Process -Id $app.Id -Force
-Assert-Condition (Test-Path $donnees) "données du compte dans $donnees"
+function Test-Lancement {
+  $app = Start-Process $exe -PassThru
+  Start-Sleep -Seconds 10
+  Assert-Condition (-not $app.HasExited) 'Grammaria toujours lancé après 10 s'
+  Stop-Process -Id $app.Id -Force
+  Assert-Condition (Test-Path $donnees) "données du compte dans $donnees"
+}
+if (-not $Precedente) { Test-Lancement }
 
 Invoke-Msiexec 'mise-a-jour' @('/i', "`"$((Resolve-Path $MiseAJour).Path)`"", 'AUTOSTART=1', 'NOUPDATE=1')
 Test-Installe -Complet
-Assert-Condition (Test-Path $donnees) 'données du compte conservées par la mise à jour'
+Test-Lancement
 Assert-Condition ((Get-Installation).DisplayVersion -ne $avant) "version $avant remplacée par $((Get-Installation).DisplayVersion)"
 
 Invoke-Msiexec 'desinstallation' @('/x', "`"$((Resolve-Path $MiseAJour).Path)`"")
