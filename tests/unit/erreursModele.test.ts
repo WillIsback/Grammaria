@@ -39,7 +39,15 @@ describe("classerErreurModele", () => {
     ["HTTP 401 Unauthorized", 401, "cle"],
     ["Forbidden", 403, "cle"],
     ["model not found", 404, "introuvable"],
-    ["Bad Gateway", 502, "injoignable"],
+    ["Bad Gateway", 502, "indisponible"],
+    ["Service Unavailable", 503, "indisponible"],
+    ["Too Many Requests", 429, "quota"],
+    [
+      "Serveur du modèle injoignable : invalid peer certificate: UnknownIssuer",
+      undefined,
+      "certificat",
+    ],
+    ["self signed certificate in certificate chain", undefined, "certificat"],
     ["Gateway Timeout", 504, "delai"],
     // Serveur web : SDK OpenAI et liste des modèles
     ["Connection error.", undefined, "injoignable"],
