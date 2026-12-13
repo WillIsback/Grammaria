@@ -742,9 +742,12 @@ jobs:
           $msi = (Get-ChildItem dist-desktop -Filter *.msi | Select-Object -First 1).FullName
           $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$env:RUNNER_TEMP\autotest\msi.log`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installation MSI : code $($p.ExitCode) (msi.log dans l'artefact autotest-windows)" }
-          # Dossier choisi par WiX (Program Files, x86 ou profil) : on le cherche.
-          $exe = Get-ChildItem $env:ProgramFiles, ${env:ProgramFiles(x86)}, "$env:LOCALAPPDATA\Programs" `
-            -Filter grammaria.exe -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          # Dossier choisi par WiX : INSTALLDIR lu dans le journal MSI (il peut
+          # reprendre celui de NSIS, voir #181).
+          $dossier = (Select-String -LiteralPath "$env:RUNNER_TEMP\autotest\msi.log" -Pattern '^Property\(S\): INSTALLDIR = (.+)$' |
+            Select-Object -Last 1).Matches.Groups[1].Value
+          $exe = Join-Path "$dossier" "grammaria.exe"
+          if (-not (Test-Path -LiteralPath $exe)) { $exe = $null }
           if (-not $exe) { throw "MSI : grammaria.exe introuvable après installation (voir msi.log)" }
           Write-Host "MSI installé : $exe"
           $app = Start-Process -FilePath $exe -PassThru
