@@ -137,7 +137,11 @@ jobs:
           grep -Eq '^IMAGE="ghcr\.io/[a-z0-9._/-]+:[A-Za-z0-9._-]+"$' install.sh
 
       # Nomenclature logicielle (CycloneDX) des lockfiles npm et Cargo, lue
-      # avant le téléchargement des paquets et publiée avec eux.
+      # avant le téléchargement des paquets et publiée avec eux. Syft ne crée
+      # pas le dossier de sortie.
+      - name: Dossier des fichiers publiés
+        run: mkdir -p desktop
+
       - name: SBOM (Syft, CycloneDX)
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
