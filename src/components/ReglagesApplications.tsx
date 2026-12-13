@@ -14,10 +14,11 @@ import {
   sousWayland,
 } from "../services/integration";
 
-const RACCOURCI_PROPOSE = "Ctrl+Shift+Space";
 import { imposer, useStrategies } from "./Impose";
 import { CasesACocher } from "./ReglagesCorrection";
 import { sectionTitle } from "./Sidebar";
+
+const RACCOURCI_PROPOSE = "Ctrl+Shift+Space";
 
 export function ReglagesApplications() {
   const [reglages, setReglages] = useState<ReglagesIntegration | null>(null);

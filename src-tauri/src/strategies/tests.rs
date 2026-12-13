@@ -3,20 +3,13 @@
 use super::*;
 use std::collections::HashMap;
 
-fn source(paires: Vec<(&'static str, Valeur)>) -> impl Fn(&str) -> Option<Valeur> {
-    let carte: HashMap<&str, Valeur> = paires.into_iter().collect();
-    move |nom| {
-        carte.get(nom).map(|v| match v {
-            Valeur::Nombre(n) => Valeur::Nombre(*n),
-            Valeur::Texte(t) => Valeur::Texte(t.clone()),
-            Valeur::Liste(l) => Valeur::Liste(l.clone()),
-            Valeur::Autre => Valeur::Autre,
-        })
-    }
+fn source(paires: Vec<(&'static str, Value)>) -> impl Fn(&str) -> Option<Value> {
+    let carte: HashMap<&str, Value> = paires.into_iter().collect();
+    move |nom| carte.get(nom).cloned()
 }
 
-fn texte(t: &str) -> Valeur {
-    Valeur::Texte(t.into())
+fn texte(t: &str) -> Value {
+    t.into()
 }
 
 #[test]
@@ -33,12 +26,12 @@ fn aucune_strategie_ne_change_rien() {
 #[test]
 fn la_machine_l_emporte_sur_l_utilisateur() {
     let machine = source(vec![
-        ("MisesAJour", Valeur::Nombre(0)),
-        ("Beta", Valeur::Nombre(1)),
+        ("MisesAJour", Value::from(0)),
+        ("Beta", Value::from(1)),
     ]);
     let utilisateur = source(vec![
-        ("MisesAJour", Valeur::Nombre(1)),
-        ("ModeAssistant", Valeur::Nombre(0)),
+        ("MisesAJour", Value::from(1)),
+        ("ModeAssistant", Value::from(0)),
         ("ModeleLLMNom", texte(" mistral-small ")),
     ]);
     let (s, ignorees) = Strategies::depuis(&[&machine, &utilisateur]);
@@ -53,13 +46,13 @@ fn la_machine_l_emporte_sur_l_utilisateur() {
 #[test]
 fn une_valeur_invalide_est_ignoree_et_notee() {
     let machine = source(vec![
-        ("MisesAJour", Valeur::Nombre(2)),
+        ("MisesAJour", Value::from(2)),
         ("Beta", texte("1")),
         ("ModeleLLMUrl", texte("pas une adresse")),
-        ("DemarrageSession", Valeur::Autre),
-        ("ApplicationsAutorisees", Valeur::Nombre(1)),
+        ("DemarrageSession", Value::Null),
+        ("ApplicationsAutorisees", Value::from(1)),
     ]);
-    let utilisateur = source(vec![("MisesAJour", Valeur::Nombre(0))]);
+    let utilisateur = source(vec![("MisesAJour", Value::from(0))]);
     let (s, ignorees) = Strategies::depuis(&[&machine, &utilisateur]);
     // La valeur machine invalide laisse passer celle de l'utilisateur.
     assert_eq!(s.mises_a_jour, Some(false));
@@ -85,11 +78,7 @@ fn une_valeur_invalide_est_ignoree_et_notee() {
 fn la_liste_accepte_plusieurs_chaines_ou_un_texte_separe_par_des_points_virgules() {
     let multi = source(vec![(
         "ApplicationsAutorisees",
-        Valeur::Liste(vec![
-            "Firefox".into(),
-            " thunderbird ".into(),
-            String::new(),
-        ]),
+        serde_json::json!(["Firefox", " thunderbird ", ""]),
     )]);
     let simple = source(vec![(
         "ApplicationsAutorisees",
