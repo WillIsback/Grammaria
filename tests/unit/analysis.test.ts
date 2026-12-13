@@ -77,6 +77,31 @@ describe("detecterConfusion", () => {
     ["conseil", "conseille", "NOM_VERBE:ail/aille"],
     ["réveil", "réveillé", "NOM_VERBE:ail/aille"],
     ["accueil", "accueillent", "NOM_VERBE:ail/aille"],
+    // Issue #71 : pronoms et conjonctions, apostrophe droite ou courbe.
+    ["quelle", "qu'elle", "PAIRE:quelle/qu'elle"],
+    ["Qu’elle", "Quelle", "PAIRE:quelle/qu'elle"],
+    ["quant", "quand", "PAIRE:quand/quant/qu'en"],
+    ["quand", "qu'en", "PAIRE:quand/quant/qu'en"],
+    ["Quand", "Quant", "PAIRE:quand/quant/qu'en"],
+    ["ni", "n'y", "PAIRE:ni/n'y"],
+    ["n’y", "ni", "PAIRE:ni/n'y"],
+    ["si", "s'y", "PAIRE:si/s'y"],
+    ["s’y", "si", "PAIRE:si/s'y"],
+    // Issue #72 : déterminants et mots voisins.
+    ["mes", "mais", "PAIRE:mais/mes/met"],
+    ["Mais", "Mes", "PAIRE:mais/mes/met"],
+    ["mais", "met", "PAIRE:mais/mes/met"],
+    ["près", "prêt", "PAIRE:près/prêt"],
+    ["prêt", "près", "PAIRE:près/prêt"],
+    ["leurs", "leur", "PAIRE:leur/leurs"],
+    ["Leur", "Leurs", "PAIRE:leur/leurs"],
+    // Issue #73 : futur ou conditionnel, radicaux courts compris.
+    ["appellerais", "appellerai", "TERMINAISON:rai/rais"],
+    ["voudrai", "voudrais", "TERMINAISON:rai/rais"],
+    ["Viendrai", "Viendrais", "TERMINAISON:rai/rais"],
+    ["irais", "irai", "TERMINAISON:rai/rais"],
+    ["serai", "serais", "TERMINAISON:rai/rais"],
+    ["aurais", "aurai", "TERMINAISON:rai/rais"],
   ])("%s → %s donne %s", (avant, apres, cle) => {
     expect(detecterConfusion(avant, apres)).toBe(cle);
     expect(FICHES[cle]).toBeDefined();
@@ -95,6 +120,25 @@ describe("detecterConfusion", () => {
     ["pareil", "pareille"],
     ["travail", "travaux"],
     ["travail", "travailleur"],
+    // Issue #71 : accords, formes en deux mots et mots voisins.
+    ["quelle", "quelles"],
+    ["qu'elle", "qu'elles"],
+    ["quand", "quant à"],
+    ["si", "s'il"],
+    ["ni", "nie"],
+    // Issue #72 : accords et mots voisins.
+    ["met", "mets"],
+    ["prêt", "prête"],
+    ["près", "après"],
+    // Issue #73 : adjectifs, noms et autres personnes du verbe.
+    ["vrai", "vrais"],
+    ["mai", "mais"],
+    ["rai", "rais"],
+    ["minerai", "minerais"],
+    ["frai", "frais"],
+    ["parlerai", "parlerait"],
+    ["serai", "seras"],
+    ["voudrai", "pourrais"],
   ])("%s → %s n'est pas une confusion connue", (avant, apres) => {
     expect(detecterConfusion(avant, apres)).toBeNull();
   });
@@ -230,6 +274,26 @@ describe("analyze", () => {
     expect(result.corrections.every((c) => c.faults.length === 0)).toBe(true);
   });
 
+  it("joint la fiche d'une règle du moteur qui en a une (issue #74)", () => {
+    const original = "Les rues était calmes.";
+    const result = analyze(original, "Les rues étaient calmes.", [
+      match(original, "était", { id: "ACCORD_SUJET_VERBE" }),
+    ]);
+    expect(result.corrections[0].fiche).toBe(FICHES.ACCORD_SUJET_VERBE);
+    expect(result.corrections[0].faults[0]).toMatchObject({
+      ruleKey: "ACCORD_SUJET_VERBE",
+      source: "lt",
+    });
+  });
+
+  it("pas de fiche pour une règle du moteur qui n'en a pas", () => {
+    const original = "Les rues était calmes.";
+    const result = analyze(original, "Les rues étaient calmes.", [
+      match(original, "était", { id: "REGLE_SANS_FICHE" }),
+    ]);
+    expect(result.corrections[0].fiche).toBeNull();
+  });
+
   it("reconnaît une confusion connue même sans LanguageTool et joint sa fiche", () => {
     const result = analyze("Il a aller a la plage.", "Il a aller à la plage.", []);
     expect(result.corrections).toHaveLength(1);
@@ -317,6 +381,29 @@ describe("analyze — accords et passages fusionnés", () => {
   it("une confusion à fiche l'emporte sur l'accord", () => {
     const result = analyze("Il a manger.", "Il a mangé.", []);
     expect(result.corrections[0].faults[0].ruleKey).toBe("TERMINAISON:er/é");
+  });
+
+  // Issue #72 : « leur → leurs » relève de la fiche, « petit → petits » reste un accord.
+  it("leur → leurs donne la paire, pas l'accord", () => {
+    const result = analyze(
+      "Ils ont envoyé leur petit dossiers.",
+      "Ils ont envoyé leurs petits dossiers.",
+      [],
+    );
+    expect(result.corrections.map((c) => c.faults[0]?.ruleKey)).toEqual([
+      "PAIRE:leur/leurs",
+      "ACCORD",
+    ]);
+  });
+
+  it("un futur corrigé en conditionnel donne la fiche -rai / -rais (issue #73)", () => {
+    const result = analyze(
+      "Si j'avais le temps, je viendrai volontiers.",
+      "Si j'avais le temps, je viendrais volontiers.",
+      [],
+    );
+    expect(result.corrections.map((c) => c.faults[0]?.ruleKey)).toEqual(["TERMINAISON:rai/rais"]);
+    expect(result.corrections[0].fiche).toBe(FICHES["TERMINAISON:rai/rais"]);
   });
 
   it("une reformulation reste non classée", () => {

@@ -49,8 +49,6 @@ export interface CorrectionEntry {
   avant: string;
   apres: string;
   regle: string;
-  /** Astuce de la fiche de règle, quand la faute en possède une. */
-  astuce?: string;
 }
 
 export interface StreamCallbacks {

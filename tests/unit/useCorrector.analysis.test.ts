@@ -73,9 +73,11 @@ describe("useCorrector — analyse des fautes", () => {
     });
 
     expect(result.current.outputText).toBe(CORRECTED);
+    // La liste nomme la règle, sans astuce : l'astuce ne vient que de
+    // l'intervention, dans le budget de trois règles travaillées (#122).
     expect(result.current.corrections).toEqual([
-      { avant: "on", apres: "ont", regle: "on / ont", astuce: "Remplacez par « avaient »." },
-      { avant: "dossier", apres: "dossiers", regle: "Non classé", astuce: undefined },
+      { avant: "on", apres: "ont", regle: "on / ont" },
+      { avant: "dossier", apres: "dossiers", regle: "Non classé" },
     ]);
     expect(result.current.analysis?.week.score).toBe(13.3);
     expect(result.current.stats).toEqual({ processingTime: 42, modificationCount: 2 });

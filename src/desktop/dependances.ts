@@ -31,7 +31,7 @@ export type EvenementLlm =
   | { event: "done"; data: StatsLlm }
   | { event: "error"; data: { status?: number; message: string; cancelled: boolean } };
 
-export function creerReglages(invoke: Invoke): ReglagesDeps {
+function creerReglages(invoke: Invoke): ReglagesDeps {
   const appeler = invokeSur(invoke);
   return {
     vuePublique: () => appeler<ServerSettings>("settings_get"),
@@ -80,7 +80,7 @@ export interface OptionsModele {
  * Le modèle par le relais Rust : `llm_models`, `llm_chat` (fragments par Channel) et
  * `llm_cancel`. Pas de `relayer` : les autres routes /v1/* répondent 404.
  */
-export function creerModele(api: ApiTauri, options: OptionsModele = {}): ModeleDeps {
+function creerModele(api: ApiTauri, options: OptionsModele = {}): ModeleDeps {
   const appeler = invokeSur(api.invoke);
   // Identifiants uniques pour la vie du processus Rust, même si la page est rechargée pendant
   // qu'une requête précédente se termine.
