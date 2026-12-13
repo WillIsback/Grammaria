@@ -37,7 +37,7 @@ Le serveur Bun sert aussi les fichiers statiques de l'interface (`dist/`). L'app
 | `scripts/moteur/construire.sh` | Construit le moteur (`npm run build:moteur`) : récupère [grammaria-rc](https://github.com/WillIsback/grammaria-rc) à la révision épinglée dans `src-tauri/Cargo.toml`, le compile et copie ses données dans `moteur/` |
 | `journal.ts` | Journal des fautes, indépendant du moteur SQLite. Aucun texte de l'utilisateur n'y est écrit : une faute, c'est une règle, sa catégorie, une date et des compteurs ; le nom d'une règle (`rule_labels`) est une donnée fixe de la règle |
 | `journal.driver.ts` | Interface des pilotes du journal ; `journal.driver.bun.ts` (serveur, `bun:sqlite`) et `src/desktop/journal.driver.tauri.ts` (bureau, commandes Rust) |
-| `journal.rules.ts` | État des règles et historique dans la base du journal ; migration du schéma |
+| `journal.rules.ts` | Suivi d'un texte (astuce, choix, révision) et liste des règles ; s'appuie sur `journal.rules.etats.ts` (schéma, SQL, état en mémoire) et `journal.rules.migration.ts` (migration du schéma) |
 | `journal.badges.ts` | Badges obtenus dans la base du journal ; attribution rétroactive à la migration |
 | `config.ts` | Lecture des variables d'environnement |
 | `telemetry.ts` | Initialisation d'OpenTelemetry |

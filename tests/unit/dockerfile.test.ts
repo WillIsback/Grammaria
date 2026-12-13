@@ -16,6 +16,8 @@ const serverSource = [
   "server.ts",
   "journal.ts",
   "journal.rules.ts",
+  "journal.rules.etats.ts",
+  "journal.rules.migration.ts",
   "journal.badges.ts",
   "journal.driver.bun.ts",
 ]
