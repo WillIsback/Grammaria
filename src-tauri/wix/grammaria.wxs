@@ -22,6 +22,12 @@
     <Property Id="AUTOSTART" Secure="yes" />
     <Property Id="NOUPDATE" Secure="yes" />
 
+    <!-- #181 : le template reprend InstallDir dans HKCU, laissé par une installation
+         NSIS par utilisateur. Un dossier sous LocalAppData est donc ramené dans
+         Program Files : le .msi reste toujours par machine. -->
+    <SetProperty Id="INSTALLDIR" Value="[ProgramFiles64Folder]Grammaria\" After="AppSearch"
+                 Sequence="first">INSTALLDIR ~&lt;&lt; LocalAppDataFolder</SetProperty>
+
     <DirectoryRef Id="INSTALLDIR">
       <Directory Id="DossierNatif" Name="natif">
         <!-- Clé Mozilla : Thunderbird la lit aussi (#164, ID dans allowed_extensions). -->

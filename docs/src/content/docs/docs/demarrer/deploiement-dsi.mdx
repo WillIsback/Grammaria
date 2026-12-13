@@ -51,11 +51,7 @@ msiexec /i "Grammaria_0.11.0_x64_fr-FR.msi" /qn /norestart AUTOSTART=1 NOUPDATE=
 Une nouvelle version remplace l'ancienne, et retire les valeurs que l'ancienne avait écrites. Repassez `AUTOSTART` et `NOUPDATE` à **chaque mise à jour**, ou posez plutôt les stratégies par GPO : elles ne dépendent pas du paquet.
 :::
 
-Si un utilisateur a déjà installé Grammaria pour lui seul (installeur `-setup.exe`), indiquez le dossier d'installation de la machine :
-
-```powershell
-msiexec /i "Grammaria_0.11.0_x64_fr-FR.msi" /qn INSTALLDIR="C:\Program Files\Grammaria"
-```
+Le `.msi` s'installe toujours dans `C:\Program Files\Grammaria`, même si un utilisateur avait déjà installé Grammaria pour lui seul (installeur `-setup.exe`).
 
 ## Imposer des réglages par stratégie
 
