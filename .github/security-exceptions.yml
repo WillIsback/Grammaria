@@ -1,0 +1,12 @@
+# Registre des exceptions de sécurité : toute alerte acceptée de cargo deny
+# (deny.toml, ignore), Trivy (.trivyignore) ou Dependency Review figure ici,
+# motivée, signée et datée. scripts/securite/exceptions.sh (job SCA de
+# ci-security) fait échouer la CI dès qu'une exception expire.
+#
+# Modèle d'entrée :
+#   - id: "RUSTSEC-AAAA-NNNN, CVE-AAAA-NNNNN"
+#     raison: >-
+#       Pourquoi l'alerte ne s'applique pas, ou ce qui bloque le correctif.
+#     expire: "AAAA-MM-JJ"
+#     auteur: "WillIsback"
+exceptions: []
