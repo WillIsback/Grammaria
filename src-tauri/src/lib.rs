@@ -106,9 +106,6 @@ pub fn run() {
             autotest::autotest_textes_journal,
         ])
         .setup(|app| {
-            // Réglages imposés (#101) : lus une fois, avant tout ce qui en dépend.
-            app.manage(strategies::Strategies::lire());
-            app.manage(update::UpdateState::new(app));
             let autotest = autotest::Autotest::depuis_env();
             // Mêmes fichiers que l'ancienne version : les données sont reprises
             // telles quelles. La base n'est ouverte qu'au premier appel de `db_*`.
@@ -126,6 +123,10 @@ pub fn run() {
             };
             logs::initialiser(&log_dir, &app.package_info().version.to_string());
             installer_journal_des_paniques();
+            // Réglages imposés (#101) : lus une fois, une fois le journal ouvert
+            // (valeurs ignorées notées, #184), avant tout ce qui en dépend.
+            app.manage(strategies::Strategies::lire());
+            app.manage(update::UpdateState::new(app));
             if autotest.is_some() {
                 logs::ecrire(logs::Niveau::Info, "application", "Mode autotest.");
             }

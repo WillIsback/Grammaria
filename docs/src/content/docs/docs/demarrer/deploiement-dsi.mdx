@@ -66,7 +66,7 @@ Sous Windows, les valeurs sont dans `HKLM\Software\Policies\Grammaria`, puis dan
 | `MisesAJour` | `REG_DWORD` · nombre | `0` ou `1` | `0` : aucune recherche de mise à jour, donc aucune requête vers GitHub. |
 | `Beta` | `REG_DWORD` · nombre | `0` ou `1` | `0` : règles témoins coupées et export de la bêta refusé. `1` : participation imposée. |
 | `ModeAssistant` | `REG_DWORD` · nombre | `0` ou `1` | `0` : Grammaria n'appelle aucun modèle de langage. |
-| `ModeleLLMUrl` | `REG_SZ` · chaîne | Adresse `http` ou `https` | Point d'accès compatible OpenAI imposé ; l'utilisateur ne peut plus choisir le serveur. |
+| `ModeleLLMUrl` | `REG_SZ` · chaîne | Adresse `http` ou `https` | Point d'accès compatible OpenAI imposé, sans `/v1` final (Grammaria l'ajoute) ; l'utilisateur ne peut plus choisir le serveur. |
 | `ModeleLLMNom` | `REG_SZ` · chaîne | Nom non vide | Modèle imposé à chaque requête. |
 | `DemarrageSession` | `REG_DWORD` · nombre | `0` ou `1` | `1` : démarrage en arrière-plan à l'ouverture de la session. `0` : jamais. |
 
