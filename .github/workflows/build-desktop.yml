@@ -117,7 +117,7 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable (branche)
         with:
-          components: rustfmt
+          components: rustfmt, clippy
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -344,6 +344,12 @@ jobs:
       - name: Tests Rust
         working-directory: src-tauri
         run: cargo test --locked
+
+      # Lint bloquant sur les deux systèmes (le code `cfg(windows)` du trousseau
+      # ne se vérifie que sous Windows), cibles de test comprises.
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       # Mise en forme du code Rust (un seul système suffit : rustfmt ne dépend pas de
       # la plateforme).
