@@ -13,7 +13,7 @@
   "commands": {
     "corriger": {
       "suggested_key": {
-        "default": "Ctrl+Shift+G"
+        "default": "Alt+Shift+G"
       },
       "description": "Corriger le courriel avec Grammaria"
     }
