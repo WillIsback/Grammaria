@@ -9,7 +9,7 @@ interface Props {
   onToggle: () => void;
 }
 
-/** Liste repliable des corrections d'un texte : avant → après, règle, astuce de la fiche. */
+/** Liste repliable des corrections d'un texte : avant → après et règle (titre de sa fiche). */
 export function CorrectionsList({ corrections, open, onToggle }: Props) {
   if (corrections.length === 0) return null;
   return (
@@ -64,11 +64,6 @@ export function CorrectionsList({ corrections, open, onToggle }: Props) {
                   {c.regle}
                 </span>
               </div>
-              {c.astuce && (
-                <p className="mt-1.5 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-                  {c.astuce}
-                </p>
-              )}
             </div>
           ))}
         </div>
