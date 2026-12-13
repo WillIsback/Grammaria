@@ -254,7 +254,13 @@ export function useCorrector() {
           cache.set(cle, {
             outputText: finalText,
             corrections: entries,
-            analysis: result,
+            // Un résultat repris du cache n'est pas une nouvelle correction : ni badge à
+            // annoncer de nouveau, ni choix à deux formes dont la réponse compterait deux fois.
+            analysis: {
+              ...result,
+              nouveauxBadges: undefined,
+              intervention: result.intervention?.type === "choix" ? null : result.intervention,
+            },
             stats: { processingTime: duration, modificationCount: entries.length },
           });
           if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
