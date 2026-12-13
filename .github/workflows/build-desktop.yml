@@ -609,11 +609,14 @@ jobs:
           $cle = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall |
             Get-ItemProperty | Where-Object DisplayName -eq "Grammaria" | Select-Object -First 1
           if (-not $cle) { throw "NSIS : entrée de désinstallation absente" }
-          $exe = Join-Path ($cle.InstallLocation ?? (Split-Path ($cle.UninstallString -replace '"', ''))) "grammaria.exe"
+          # InstallLocation et UninstallString sont entre guillemets.
+          $desinstalleur = $cle.UninstallString -replace '"', ''
+          $dossier = if ($cle.InstallLocation) { $cle.InstallLocation -replace '"', '' } else { Split-Path $desinstalleur }
+          $exe = Join-Path $dossier "grammaria.exe"
           if (-not (Test-Path -LiteralPath $exe)) { throw "NSIS : $exe absent" }
           Write-Host "NSIS installé : $exe (version $($cle.DisplayVersion))"
           "exe=$exe" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "desinstalleur=$($cle.UninstallString -replace '"', '')" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "desinstalleur=$desinstalleur" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Autotest — application réelle (Windows, WebView2)
         if: runner.os == 'Windows' && !cancelled() && steps.build.outcome == 'success'
