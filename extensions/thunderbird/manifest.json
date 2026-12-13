@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Grammaria",
+  "description": "Corrige le courriel en cours de rédaction avec Grammaria, installée sur cet ordinateur.",
+  "permissions": ["compose", "nativeMessaging", "notifications"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "compose_action": {
+    "default_title": "Corriger",
+    "default_icon": "icone.png"
+  },
+  "commands": {
+    "corriger": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+G"
+      },
+      "description": "Corriger le courriel avec Grammaria"
+    }
+  },
+  "icons": {
+    "128": "icone.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "grammaria-thunderbird@willisback.fr",
+      "strict_min_version": "128.0"
+    }
+  }
+}

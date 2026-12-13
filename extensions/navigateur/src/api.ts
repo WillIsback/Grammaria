@@ -1,18 +1,12 @@
 /** API WebExtension utilisées : `browser` (Firefox) ou `chrome` (Chromium, promesses en MV3). */
-import type { Reponse } from "./messages";
+import type { Evenement, Port } from "../../commun/messages";
 
-type Evenement<F> = { addListener(rappel: F): void };
 type Message = { type: string; texte?: string };
 export type Onglet = { id?: number };
 
 interface Api {
   runtime: {
-    connectNative(hote: string): {
-      postMessage(message: unknown): void;
-      disconnect(): void;
-      onMessage: Evenement<(reponse: Reponse) => void>;
-      onDisconnect: Evenement<() => void>;
-    };
+    connectNative(hote: string): Port;
     onInstalled: Evenement<() => void>;
     onMessage: Evenement<(message: Message, _: unknown, repondre: (r: unknown) => void) => void>;
   };

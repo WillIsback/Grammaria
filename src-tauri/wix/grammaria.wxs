@@ -24,6 +24,7 @@
 
     <DirectoryRef Id="INSTALLDIR">
       <Directory Id="DossierNatif" Name="natif">
+        <!-- Clé Mozilla : Thunderbird la lit aussi (#164, ID dans allowed_extensions). -->
         <Component Id="HoteNatifFirefox" Guid="*">
           <File Id="ManifesteFirefox" KeyPath="yes"
                 Source="$(sys.SOURCEFILEDIR)natif\grammaria-firefox.json" />

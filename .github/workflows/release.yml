@@ -84,7 +84,9 @@ jobs:
 
   # Extension de navigateur (#163) : Firefox signée par AMO (non listée, clés
   # d'API dans l'environnement web-extensions) ; le paquet Chromium est
-  # téléversé à la main sur le Chrome Web Store et Edge Add-ons.
+  # téléversé à la main sur le Chrome Web Store et Edge Add-ons. Thunderbird
+  # (#164) : .xpi non signé (Thunderbird ne l'exige pas), téléversé à la main
+  # sur addons.thunderbird.net.
   extensions:
     needs: ci
     runs-on: ubuntu-latest
@@ -104,7 +106,7 @@ jobs:
           # Job de publication : aucun cache partagé avec les PR.
           package-manager-cache: false
 
-      - name: Construire les paquets Firefox et Chromium
+      - name: Construire les paquets Firefox, Chromium et Thunderbird
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           node scripts/extensions/construire.ts "$TAG"
@@ -242,7 +244,7 @@ jobs:
       - name: Attestation de provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: "desktop/*.deb, desktop/*.AppImage, desktop/*.msi, desktop/*-setup.exe, desktop/*.dmg, desktop/*.app.tar.gz, desktop/grammaria-*.zip, desktop/grammaria.cdx.json"
+          subject-path: "desktop/*.deb, desktop/*.AppImage, desktop/*.msi, desktop/*-setup.exe, desktop/*.dmg, desktop/*.app.tar.gz, desktop/grammaria-*.zip, desktop/grammaria-*.xpi, desktop/grammaria.cdx.json"
 
       # Manifeste de mise à jour de l'application de bureau. Les applications
       # installées le lisent sur la dernière release stable
@@ -302,7 +304,7 @@ jobs:
 
             L'installeur macOS est **expérimental** : non signé par Apple et non testé sur un vrai Mac avant publication. À la première ouverture, macOS le bloque : Réglages Système › Confidentialité et sécurité › « Ouvrir quand même ». Marche à suivre : [grammaria.fr/docs/demarrer/application-bureau](https://grammaria.fr/docs/demarrer/application-bureau/#macos). Vos retours sont bienvenus.
 
-            Les autres fichiers servent aux services informatiques (`.msi`, modèles de stratégie `grammaria.admx` et `grammaria.adml`, ce dernier à placer dans `fr-FR`), aux vérifications et aux mises à jour (`.sig`, `latest.json`, `SHA256SUMS`), à l'inventaire des composants (`grammaria.cdx.json`, SBOM CycloneDX), à l'extension de navigateur (`grammaria-firefox-*.xpi`, `grammaria-chromium-*.zip`) et à l'installation sur un serveur (`install.sh`). Provenance d'un paquet : `gh attestation verify <fichier> -R ${{ github.repository }}`.
+            Les autres fichiers servent aux services informatiques (`.msi`, modèles de stratégie `grammaria.admx` et `grammaria.adml`, ce dernier à placer dans `fr-FR`), aux vérifications et aux mises à jour (`.sig`, `latest.json`, `SHA256SUMS`), à l'inventaire des composants (`grammaria.cdx.json`, SBOM CycloneDX), aux extensions de navigateur (`grammaria-firefox-*.xpi`, `grammaria-chromium-*.zip`) et de Thunderbird (`grammaria-thunderbird-*.xpi`) et à l'installation sur un serveur (`install.sh`). Provenance d'un paquet : `gh attestation verify <fichier> -R ${{ github.repository }}`.
 
             Déjà installé ? L'application propose la mise à jour d'elle-même.
           generate_release_notes: true

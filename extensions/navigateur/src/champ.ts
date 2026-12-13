@@ -2,7 +2,7 @@
  * Champ de saisie de la page (#163) : lecture du texte à corriger, puis écriture
  * du texte accepté. Jamais un mot de passe, un champ de paiement ou un code à usage unique.
  */
-import { MESSAGES, pageInterdite, type Rect } from "./messages";
+import { MESSAGES, pageInterdite, type Rect } from "../../commun/messages";
 
 type Saisie = HTMLInputElement | HTMLTextAreaElement;
 

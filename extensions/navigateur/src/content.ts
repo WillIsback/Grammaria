@@ -4,7 +4,7 @@
  */
 import { api } from "./api";
 import { ecrireChamp, lireChamp, type Lecture } from "./champ";
-import { MESSAGES } from "./messages";
+import { MESSAGES } from "../../commun/messages";
 
 function afficherAvis(texte: string) {
   const hote = document.createElement("grammaria-avis");
