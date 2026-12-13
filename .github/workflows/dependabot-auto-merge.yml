@@ -1,0 +1,54 @@
+# Fusion des PR Dependabot des groupes minor/patch (dependabot.yml), une fois
+# TOUS les checks terminés et verts, dont le build du bureau (Rust compilé et
+# testé) pour npm et cargo, et le build du site pour /docs. Le reste (majeures,
+# groupe Tauri, PR isolée) se relit à la main.
+name: dependabot-auto-merge
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  auto-merge:
+    name: Auto-merge Dependabot
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Attendre tous les checks puis fusionner
+        if: contains(fromJSON('["npm-minor-patch","cargo-minor-patch","docs-minor-patch"]'), steps.meta.outputs.dependency-group)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          GROUPE: ${{ steps.meta.outputs.dependency-group }}
+        run: |
+          set -euo pipefail
+          # Check indispensable : il doit exister et passer.
+          if [ "$GROUPE" = docs-minor-patch ]; then requis=build; else requis='Build Linux'; fi
+          for _ in $(seq 1 200); do
+            sleep 30
+            checks=$(gh pr checks "$PR" --json name,bucket || true)
+            [ -n "$checks" ] || continue
+            en_cours=$(jq '[.[] | select(.name != "Auto-merge Dependabot" and .bucket == "pending")] | length' <<<"$checks")
+            etat=$(jq -r --arg n "$requis" '[.[] | select(.name == $n)][0].bucket // "absent"' <<<"$checks")
+            echo "en cours : $en_cours ; $requis : $etat"
+            [ "$en_cours" = 0 ] && [ "$etat" != absent ] && [ "$etat" != pending ] && break
+          done
+          echec=$(jq '[.[] | select(.name != "Auto-merge Dependabot" and (.bucket == "fail" or .bucket == "cancel"))] | length' <<<"$checks")
+          if [ "$echec" != 0 ] || [ "$etat" != pass ]; then
+            jq -r '.[] | "\(.bucket)\t\(.name)"' <<<"$checks"
+            echo "::error::Checks en échec ou incomplets : fusion annulée."; exit 1
+          fi
+          gh pr merge "$PR" --squash

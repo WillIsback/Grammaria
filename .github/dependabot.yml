@@ -1,13 +1,50 @@
-# Montées de version surveillées par Dependabot.
-# Les actions GitHub sont épinglées au SHA de commit (sécurité de la chaîne
-# d'approvisionnement, issue #38) ; Dependabot propose les mises à jour de ces
-# SHA par une PR, en gardant l'épinglage.
+# Montées de version surveillées par Dependabot : npm (application, site),
+# cargo (bureau) et actions GitHub (épinglées au SHA de commit, issue #38).
+# Délai de 7 jours (3 pour un correctif) avant de proposer une version, contre
+# les paquets compromis retirés peu après publication. Les groupes minor/patch
+# sont fusionnés par dependabot-auto-merge.yml une fois tous les checks verts ;
+# le reste (majeures, Tauri) se relit à la main.
 version: 2
 updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Europe/Paris }
+    cooldown: { default-days: 7, semver-patch-days: 3 }
+    labels: [dependencies]
+    commit-message: { prefix: "chore(deps)" }
+    open-pull-requests-limit: 5
+    groups:
+      tauri: { patterns: ["@tauri-apps/*"] }
+      npm-minor-patch: { update-types: [minor, patch] }
+
+  - package-ecosystem: npm
+    directory: /docs
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Europe/Paris }
+    cooldown: { default-days: 7, semver-patch-days: 3 }
+    labels: [dependencies, documentation]
+    commit-message: { prefix: "chore(deps)" }
+    open-pull-requests-limit: 3
+    groups:
+      docs-minor-patch: { update-types: [minor, patch] }
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Europe/Paris }
+    cooldown: { default-days: 7, semver-patch-days: 3 }
+    labels: [dependencies]
+    commit-message: { prefix: "chore(deps)" }
+    open-pull-requests-limit: 5
+    groups:
+      tauri: { patterns: ["tauri", "tauri-*"] }
+      cargo-minor-patch: { update-types: [minor, patch] }
+    ignore:
+      # Moteur grammaria-rc : révision épinglée à la main (scripts/moteur).
+      - dependency-name: grammaria
+
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Europe/Paris }
+    cooldown: { default-days: 7 }
+    labels: [dependencies, github_actions]
+    commit-message: { prefix: "ci" }
     open-pull-requests-limit: 5
-    commit-message:
-      prefix: "ci"
