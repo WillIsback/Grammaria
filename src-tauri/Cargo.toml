@@ -20,7 +20,14 @@ serde = { version = "1", features = ["derive"] }
 # Requis par tauri::generate_context! dès que tauri.conf.json configure un plugin ;
 # sert aussi aux commandes (JSON du journal, des réglages et du modèle).
 serde_json = { version = "1", features = ["raw_value"] }
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
+# Intégration aux applications (#158) : démarrage avec la session.
+tauri-plugin-autostart = "2"
+# Raccourci global sur la sélection (#160) : copier, corriger, recoller.
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-clipboard-manager = "2"
+# Ctrl+C / Ctrl+V simulés, et rien d'autre (X11 en Rust pur sous Linux, SendInput sous Windows).
+enigo = "0.6"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
@@ -49,6 +56,13 @@ grammaria_rc = { package = "grammaria", git = "https://github.com/WillIsback/gra
 # que windows-sys). Sans la recherche (`search`), inutile ici.
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = { version = "1", default-features = false }
+# Applications autorisées (#162) : registre de désinstallation, processus au premier plan.
+winreg = "0.56"
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 # Linux : service de secrets freedesktop par D-Bus, en Rust pur (zbus, déjà lié
 # par les plugins opener et single-instance) : ni libsecret ni libdbus de plus,
@@ -56,6 +70,8 @@ windows-native-keyring-store = { version = "1", default-features = false }
 # sur le bus (session « dh-ietf1024-sha256-aes128-cbc-pkcs7 »), sans OpenSSL.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+# Applications autorisées (#162) : fenêtre active (X11), en Rust pur.
+x11rb = "0.13"
 
 [dev-dependencies]
 tempfile = "3"

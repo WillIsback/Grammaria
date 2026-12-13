@@ -593,10 +593,37 @@ jobs:
           echo "$duree" > "$dir/duree-application"
           echo "Application fermée avec le code $code en $duree s (lancement compris)."
 
+      # Paquets réellement livrés (#179) : l'autotest Windows lance l'exécutable
+      # installé par l'installeur NSIS silencieux, pas celui de target/release.
+      # Le MSI est vérifié ensuite (installation, lancement, désinstallation).
+      - name: Installeurs — NSIS silencieux (Windows)
+        id: nsis
+        if: runner.os == 'Windows' && !cancelled() && steps.build.outcome == 'success'
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = (Get-ChildItem dist-desktop -Filter *-setup.exe | Select-Object -First 1).FullName
+          $p = Start-Process -FilePath $setup -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installeur NSIS : code $($p.ExitCode)" }
+          $cle = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall |
+            Get-ItemProperty | Where-Object DisplayName -eq "Grammaria" | Select-Object -First 1
+          if (-not $cle) { throw "NSIS : entrée de désinstallation absente" }
+          # InstallLocation et UninstallString sont entre guillemets.
+          $desinstalleur = $cle.UninstallString -replace '"', ''
+          $dossier = if ($cle.InstallLocation) { $cle.InstallLocation -replace '"', '' } else { Split-Path $desinstalleur }
+          $exe = Join-Path $dossier "grammaria.exe"
+          if (-not (Test-Path -LiteralPath $exe)) { throw "NSIS : $exe absent" }
+          Write-Host "NSIS installé : $exe (version $($cle.DisplayVersion))"
+          "exe=$exe" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "desinstalleur=$desinstalleur" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - name: Autotest — application réelle (Windows, WebView2)
         if: runner.os == 'Windows' && !cancelled() && steps.build.outcome == 'success'
         timeout-minutes: 5
         shell: pwsh
+        env:
+          EXE_INSTALLE: ${{ steps.nsis.outputs.exe }}
         run: |
           $ErrorActionPreference = "Stop"
           $dir = Join-Path $env:RUNNER_TEMP "autotest"
@@ -626,7 +653,9 @@ jobs:
           # tout de suite, sinon ExitCode reste vide une fois le processus fini.
           # L'environnement (GRAMMARIA_AUTOTEST_OUT) est hérité par l'enfant.
           $env:GRAMMARIA_AUTOTEST_OUT = Join-Path $dir "autotest.json"
-          $exe = (Resolve-Path -LiteralPath "src-tauri\target\release\grammaria.exe").Path
+          $exe = $env:EXE_INSTALLE
+          if (-not $exe) { $exe = (Resolve-Path -LiteralPath "src-tauri\target\release\grammaria.exe").Path }
+          Write-Host "Exécutable testé : $exe"
           $chrono = [System.Diagnostics.Stopwatch]::StartNew()
           $app = Start-Process -FilePath $exe -PassThru `
             -RedirectStandardOutput (Join-Path $dir "app.log") `
@@ -695,6 +724,41 @@ jobs:
             echo "::error::Autotest de l'application en échec (application : ${code:-absent}, vérificateur : $verification). Détails dans l'artefact autotest-${RUNNER_OS,,}."
             exit 1
           fi
+
+      # Désinstallation NSIS, puis MSI : installation silencieuse, lancement
+      # (l'application doit tenir 15 s sans planter), désinstallation propre.
+      - name: Installeurs — MSI et désinstallations (Windows)
+        if: runner.os == 'Windows' && !cancelled() && steps.nsis.outcome == 'success'
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          DESINSTALLEUR: ${{ steps.nsis.outputs.desinstalleur }}
+          EXE_NSIS: ${{ steps.nsis.outputs.exe }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $p = Start-Process -FilePath $env:DESINSTALLEUR -ArgumentList "/S" -Wait -PassThru
+          Start-Sleep -Seconds 3
+          if ($p.ExitCode -ne 0 -or (Test-Path -LiteralPath $env:EXE_NSIS)) { throw "Désinstallation NSIS incomplète (code $($p.ExitCode))" }
+          $msi = (Get-ChildItem dist-desktop -Filter *.msi | Select-Object -First 1).FullName
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$env:RUNNER_TEMP\autotest\msi.log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installation MSI : code $($p.ExitCode) (msi.log dans l'artefact autotest-windows)" }
+          # Dossier choisi par WiX : INSTALLDIR lu dans le journal MSI (il peut
+          # reprendre celui de NSIS, voir #181).
+          $dossier = (Select-String -LiteralPath "$env:RUNNER_TEMP\autotest\msi.log" -Pattern '^Property\(S\): INSTALLDIR = (.+)$' |
+            Select-Object -Last 1).Matches.Groups[1].Value
+          $exe = Join-Path "$dossier" "grammaria.exe"
+          if (-not (Test-Path -LiteralPath $exe)) { $exe = $null }
+          if (-not $exe) { throw "MSI : grammaria.exe introuvable après installation (voir msi.log)" }
+          Write-Host "MSI installé : $exe"
+          $app = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($app.HasExited) { throw "MSI : l'application s'est fermée (code $($app.ExitCode))" }
+          Stop-Process -Id $app.Id -Force
+          Start-Sleep -Seconds 2
+          $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Test-Path -LiteralPath $exe)) { throw "Désinstallation MSI incomplète (code $($p.ExitCode))" }
+          "### Installeurs Windows`n`nNSIS : installation, autotest de l'exécutable installé, désinstallation ✅`n`nMSI : installation, lancement 15 s, désinstallation ✅`n" |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       # Toujours publié : les temps (Windows surtout) restent lisibles à chaque
       # build. En cas d'échec, les journaux et les données de l'autotest

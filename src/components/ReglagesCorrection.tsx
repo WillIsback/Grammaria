@@ -11,17 +11,25 @@ interface Props {
   setSettings: (settings: CorrectionSettings) => void;
 }
 
-interface Case {
-  key: keyof CorrectionSettings;
+export interface Case<K extends string = keyof CorrectionSettings> {
+  key: K;
   checked: boolean;
   titre: string;
   aide?: string;
+  disabled?: boolean;
 }
 
-function Cases({ settings, setSettings, cases }: Props & { cases: Case[] }) {
+/** Liste de cases à cocher des Paramètres ; `onChange` reçoit la clé et la nouvelle valeur. */
+export function CasesACocher<K extends string>({
+  cases,
+  onChange,
+}: {
+  cases: Case<K>[];
+  onChange: (key: K, valeur: boolean) => void;
+}) {
   return (
     <div className="space-y-0.5">
-      {cases.map(({ key, checked, titre, aide }) => (
+      {cases.map(({ key, checked, titre, aide, disabled }) => (
         <label
           key={key}
           className="flex items-start gap-2.5 px-3 py-2 rounded-xl cursor-pointer
@@ -30,7 +38,8 @@ function Cases({ settings, setSettings, cases }: Props & { cases: Case[] }) {
           <input
             type="checkbox"
             checked={checked}
-            onChange={(e) => setSettings({ ...settings, [key]: e.target.checked })}
+            disabled={disabled}
+            onChange={(e) => onChange(key, e.target.checked)}
             className="peer sr-only"
           />
           <span
@@ -52,6 +61,15 @@ function Cases({ settings, setSettings, cases }: Props & { cases: Case[] }) {
         </label>
       ))}
     </div>
+  );
+}
+
+function Cases({ settings, setSettings, cases }: Props & { cases: Case[] }) {
+  return (
+    <CasesACocher
+      cases={cases}
+      onChange={(key, valeur) => setSettings({ ...settings, [key]: valeur })}
+    />
   );
 }
 
