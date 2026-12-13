@@ -14,7 +14,7 @@ export const DAY = 24 * 60 * 60 * 1000;
  * toujours de jour calendaire. Date passée : la migration évalue les badges à
  * l'heure réelle.
  */
-export const J0 = new Date(2025, 0, 6, 12).getTime();
+const J0 = new Date(2025, 0, 6, 12).getTime();
 export const jour = (n: number) => J0 + n * DAY;
 
 /** Texte d'origine et texte corrigé : une faute « on / ont ». */

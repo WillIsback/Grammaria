@@ -7,12 +7,14 @@
  *
  * Le journal ne garde aucun texte : la question ne peut pas reprendre une
  * phrase de l'utilisateur. Elle porte donc sur une phrase d'exemple à trou,
- * écrite ici pour chaque fiche de type paire.
+ * écrite ici pour chaque fiche de type paire, pour le futur ou conditionnel
+ * (issue #73) et pour les règles du moteur qui ont une fiche (issue #74). Les phrases de ces dernières sont vérifiées par le
+ * moteur (tests-bun/revision.moteur.test.ts).
  *
  * Logique pure : les états des règles, le nombre de bonnes réponses et
  * l'heure donnent la question, ou null si aucune règle n'est due.
  */
-import { FICHES } from "../fiches";
+import { ficheDe } from "../fiches";
 import { peutSolliciter, type RuleState } from "./cycle";
 import { deuxFormes, type InterventionChoix } from "./intervention";
 import { JOUR_MS, SEUILS, type Seuils } from "./seuils";
@@ -78,6 +80,81 @@ export const EXEMPLES_REVISION: Record<string, readonly ExempleRevision[]> = {
     ex("Il reste ", " de temps avant la réunion.", "peu", "peut"),
     ex("Elle ", " venir dès lundi.", "peut", "peu"),
   ],
+  "PAIRE:quelle/qu'elle": [
+    ex("Je crois ", " a déjà envoyé le devis.", "qu'elle", "quelle"),
+    ex("Dites-moi ", " heure vous conviendrait.", "quelle", "qu'elle"),
+  ],
+  "PAIRE:quand/quant/qu'en": [
+    ex("Prévenez-moi ", " le colis arrivera.", "quand", "quant"),
+    ex("Pour le planning, c'est d'accord ; ", " au budget, il reste à valider.", "quant", "quand"),
+    ex("Demandez-lui ce ", " pense la direction.", "qu'en", "quand"),
+  ],
+  "PAIRE:ni/n'y": [
+    ex("Il ", " a plus de place dans la salle.", "n'y", "ni"),
+    ex("Je n'ai reçu ", " le devis ni la facture.", "ni", "n'y"),
+  ],
+  "PAIRE:si/s'y": [
+    ex("Elle ", " rend chaque lundi.", "s'y", "si"),
+    ex("Dites-moi ", " la date vous convient.", "si", "s'y"),
+  ],
+  "PAIRE:mais/mes/met": [
+    ex("J'ai relu le contrat, ", " il manque une signature.", "mais", "mes"),
+    ex("Je vous transmets ", " coordonnées.", "mes", "mais"),
+    ex("Il ", " toujours le client en copie.", "met", "mais"),
+  ],
+  "PAIRE:près/prêt": [
+    ex("Le dossier est ", " pour la signature.", "prêt", "près"),
+    ex("Nos bureaux sont tout ", " de la gare.", "près", "prêt"),
+  ],
+  "PAIRE:leur/leurs": [
+    ex("Je ", " ai transmis le compte rendu.", "leur", "leurs"),
+    ex("Les candidats ont envoyé ", " dossiers complets.", "leurs", "leur"),
+  ],
+  "TERMINAISON:rai/rais": [
+    ex("Dès que j'aurai les chiffres, je vous ", ".", "appellerai", "appellerais"),
+    ex("Si j'avais le temps, je ", " volontiers.", "viendrais", "viendrai"),
+    ex("Je ", " savoir si la réunion est maintenue.", "voudrais", "voudrai"),
+  ],
+
+  // Règles du moteur (issue #74). Chaque phrase est vérifiée par le moteur.
+  ACCORD_R_PERS_VERBE: [
+    ex("Je vous ", " le compte rendu demain.", "transmets", "transmet"),
+    ex("Ils ", " la réunion à jeudi.", "reportent", "reporte"),
+    ex("Tu ", " m'appeler après seize heures.", "peux", "peut"),
+  ],
+  D_N: [
+    ex("Nous avons reçu plusieurs ", " ce matin.", "réclamations", "réclamation"),
+    ex("Merci pour tous ces ", ".", "conseils", "conseil"),
+  ],
+  AGREEMENT_POSTPONED_ADJ: [
+    ex("Une mise à jour ", ".", "gratuite", "gratuit"),
+    ex("Les trois mois ", ".", "prochains", "prochain"),
+  ],
+  ACCORD_SUJET_VERBE: [
+    ex("Les chiffres du trimestre ", " meilleurs que prévu.", "sont", "est"),
+    ex("Le directeur et son adjoint ", " absents lundi.", "seront", "sera"),
+    ex("Les rues ", " calmes.", "étaient", "était"),
+  ],
+  QUE_AVOIR: [
+    ex("Les documents que vous m'avez ", " sont complets.", "envoyés", "envoyé"),
+    ex("La salle que nous avons ", " est au deuxième étage.", "réservée", "réservé"),
+  ],
+  P_V_PAS: [
+    ex("Nous ", " pas encore reçu la facture.", "n'avons", "avons"),
+    ex("", " pas compris votre question.", "Je n'ai", "J'ai"),
+  ],
+  ETRE_VPPA_OU_ADJ: [
+    ex("La salle est ", " pour jeudi.", "réservée", "réservé"),
+    ex("Les clients sont ", " hier soir.", "arrivés", "arrivé"),
+  ],
+  PRONSUJ_NONVERBE: [
+    ex("Je vous ", " le contrat signé.", "envoie", "envoi"),
+    ex("Je l'", ".", "abandonne", "abandon"),
+  ],
+  AGREEMENT_TOUT_LE: [
+    ex("", " l'équipe sera présente.", "Toute", "Tout"),
+    ex("", " les dossiers sont prêts.", "Tous", "Tout"),
+  ],
 };
 
 /**
@@ -122,7 +199,7 @@ export function choisirRevision(
   const reference = (s: RuleState) => Math.max(s.lastFaultAt, s.lastSolicitedAt ?? 0);
   const dues = states
     .filter((s) => s.state === "signalee" || s.state === "travaillee")
-    .filter((s) => (EXEMPLES_REVISION[s.ruleKey]?.length ?? 0) > 0 && FICHES[s.ruleKey])
+    .filter((s) => (EXEMPLES_REVISION[s.ruleKey]?.length ?? 0) > 0 && ficheDe(s.ruleKey))
     .filter((s) => peutSolliciter(s, now, seuils))
     .filter(
       (s) => now - reference(s) >= intervalleRevisionJours(justes(s.ruleKey), seuils) * JOUR_MS,
@@ -133,7 +210,7 @@ export function choisirRevision(
 
   const exemples = EXEMPLES_REVISION[regle.ruleKey];
   const exemple = exemples[Math.min(Math.floor(random() * exemples.length), exemples.length - 1)];
-  const fiche = FICHES[regle.ruleKey];
+  const fiche = ficheDe(regle.ruleKey)!;
   return {
     ruleKey: regle.ruleKey,
     titre: fiche.titre,

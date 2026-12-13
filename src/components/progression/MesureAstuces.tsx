@@ -22,7 +22,7 @@ import { boutonSecondaire, card, cardHint, cardTitle, discret } from "./styles";
 const tauxTexte = (taux: number | null) => (taux === null ? "–" : nombre(taux));
 
 /** Évolution relative en mots : « 65 % de moins », « 20 % de plus », « inchangé ». */
-export function evolutionTexte(evolution: number | null): string {
+function evolutionTexte(evolution: number | null): string {
   if (evolution === null) return "–";
   if (evolution === 0) return "inchangé";
   return evolution < 0

@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import { type Journal, SCHEMA_VERSION } from "../journal.ts";
 import { analyze } from "../src/analysis/analyze.ts";
+import { FICHES } from "../src/analysis/fiches.ts";
 import { SEUILS } from "../src/analysis/regles/seuils.ts";
 import {
   avecBase,
@@ -57,6 +58,44 @@ describe("Journal — cycle de vie des règles", () => {
       categoryName: "Confusion de mots",
     });
     expect((await regle(journal))?.fiche?.astuce).toContain("avaient");
+  });
+
+  it("une règle du moteur à fiche reçoit l'astuce et le titre de sa fiche (issue #74)", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    const original = "Les rues était calmes.";
+    const corrige = "Les rues étaient calmes.";
+    const match = {
+      message: "Le verbe ne s'accorde pas avec « rues ».",
+      shortMessage: "",
+      offset: original.indexOf("était"),
+      length: "était".length,
+      replacements: [{ value: "étaient" }],
+      rule: {
+        id: "ACCORD_SUJET_VERBE",
+        description: "Accord sujet verbe",
+        issueType: "grammar",
+        category: { id: "CAT_GRAMMAIRE", name: "Grammaire" },
+      },
+    };
+    let intervention = null;
+    for (let i = 0; i < 3; i++) {
+      const r = await journal.record(analyze(original, corrige, [match]), jour(0) + i * 1000, {
+        original,
+        corrected: corrige,
+      });
+      intervention = r.intervention;
+    }
+    const fiche = FICHES.ACCORD_SUJET_VERBE;
+    expect(intervention).toMatchObject({
+      type: "astuce",
+      ruleKey: "ACCORD_SUJET_VERBE",
+      titre: fiche.titre,
+      texte: fiche.astuce,
+    });
+    expect(await regle(journal, "ACCORD_SUJET_VERBE")).toMatchObject({
+      label: fiche.titre,
+      fiche,
+    });
   });
 
   it("ne signale pas trois fautes étalées sur plus de sept jours", async () => {

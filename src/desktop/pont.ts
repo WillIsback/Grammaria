@@ -95,7 +95,7 @@ function corpsInterruptible(reponse: Response, signal: AbortSignal | undefined):
 }
 
 /** Traite une requête de l'API par le gestionnaire, avec la sémantique d'abandon de `fetch`. */
-export async function traiterRequete(
+async function traiterRequete(
   gestionnaire: Gestionnaire,
   requete: Request,
   signal: AbortSignal | undefined,

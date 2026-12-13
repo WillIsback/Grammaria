@@ -37,7 +37,7 @@ export const CSP_WEB = [
   "worker-src 'self'",
 ].join("; ");
 
-export const EN_TETES_SECURITE: Readonly<Record<string, string>> = {
+const EN_TETES_SECURITE: Readonly<Record<string, string>> = {
   "Content-Security-Policy": CSP_WEB,
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",

@@ -1,27 +1,11 @@
 /**
- * Politique de sécurité du bureau et constructions qu'elle interdit dans le code livré.
- * Utilisé par les tests du build (tests/unit/desktop.build.test.ts).
+ * Constructions que la politique de sécurité du bureau (sans `unsafe-eval`) interdit dans
+ * le code livré. La politique elle-même est dans `src-tauri/tauri.conf.json`, vérifiée par
+ * le test Rust de `lib.rs`. Utilisé par les tests du build (tests/unit/desktop.build.test.ts).
  */
-
-/**
- * Politique de la WebView (celle du prototype #18, sans les adresses IPC de Tauri) : ni
- * `unsafe-eval` ni `wasm-unsafe-eval`.
- */
-export const CSP_BUREAU = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "worker-src 'self'",
-  "connect-src 'self'",
-  "img-src 'self' data: blob:",
-  "style-src 'self' 'unsafe-inline'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-].join("; ");
 
 /** Constructions qui évaluent ou compilent du code (refusées sans `unsafe-eval`). */
-export const CONSTRUCTIONS_INTERDITES: { nom: string; motif: RegExp }[] = [
+const CONSTRUCTIONS_INTERDITES: { nom: string; motif: RegExp }[] = [
   { nom: "eval(", motif: /(?<![\w$.])eval\s*\(/g },
   { nom: "new Function", motif: /\bnew\s+Function\s*\(/g },
   { nom: "Function(…)", motif: /(?<![\w$.])Function\s*\(/g },

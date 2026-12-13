@@ -57,8 +57,7 @@ export function parseUpdate(input: unknown): SettingsUpdate {
 }
 
 /** Refus d'une adresse avec paramètres (`?…`, `#…`) ou identifiants (`utilisateur:mot-de-passe@`). */
-export const TARGET_EXTRAS_ERROR =
-  "L'adresse du modèle ne doit contenir ni paramètres ni identifiants.";
+const TARGET_EXTRAS_ERROR = "L'adresse du modèle ne doit contenir ni paramètres ni identifiants.";
 
 /**
  * Adresse racine du serveur du modèle : http(s), sans « /v1 » final ni barre

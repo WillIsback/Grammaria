@@ -17,7 +17,7 @@ type Evenement =
   | { event: "done"; data: Record<string, unknown> }
   | { event: "error"; data: { status?: number; message: string; cancelled: boolean } };
 
-export class CanalSimule<T> implements CanalTauri<T> {
+class CanalSimule<T> implements CanalTauri<T> {
   onmessage: (message: T) => void = () => {};
 }
 
