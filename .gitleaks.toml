@@ -1,0 +1,9 @@
+# Gitleaks : règles par défaut ; toute exclusion est motivée ici.
+title = "Grammaria"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Lockfiles (empreintes d'intégrité, pas des secrets)"
+paths = ['''(^|/)package-lock\.json$''', '''(^|/)bun\.lock$''', '''(^|/)Cargo\.lock$''']
