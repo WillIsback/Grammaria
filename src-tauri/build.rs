@@ -23,6 +23,8 @@ fn main() {
             "correcteur_prechauffer",
             "correcteur_controler",
             "export_beta_enregistrer",
+            "integration_reglages",
+            "integration_enregistrer",
             "autotest_config",
             "autotest_terminer",
             "autotest_textes_journal",

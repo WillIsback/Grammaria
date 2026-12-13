@@ -6,16 +6,19 @@ import { getCurrentModel, subscribeToModelChange } from "../utils/models";
 import { CloseButton } from "./Icon";
 import { LlmSettings } from "./LlmSettings";
 import { ModelSelector } from "./ModelSelector";
+import { isDesktopApp } from "../services/appUpdate";
+import { ReglagesApplications } from "./ReglagesApplications";
 import { ReglagesApprentissage, ReglagesCorrections } from "./ReglagesCorrection";
 import { UpdateSettings } from "./UpdateSettings";
 
-/** Rubriques du menu Paramètres. « Mises à jour » n'existe que dans l'application de bureau. */
-type Section = "ia" | "corrections" | "apprentissage" | "mises-a-jour";
+/** Rubriques du menu Paramètres. « Applications » et « Mises à jour » : bureau seulement. */
+type Section = "ia" | "corrections" | "apprentissage" | "applications" | "mises-a-jour";
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "ia", label: "IA" },
   { id: "corrections", label: "Corrections" },
   { id: "apprentissage", label: "Apprentissage" },
+  { id: "applications", label: "Applications" },
   { id: "mises-a-jour", label: "Mises à jour" },
 ];
 
@@ -51,7 +54,10 @@ export function SettingsDialog({
   setSettings,
 }: Props) {
   const [section, setSection] = useState<Section>("ia");
-  const sections = SECTIONS.filter(({ id }) => id !== "mises-a-jour" || appUpdate !== null);
+  const sections = SECTIONS.filter(
+    ({ id }) =>
+      (id !== "mises-a-jour" || appUpdate !== null) && (id !== "applications" || isDesktopApp()),
+  );
   const [currentModel, setCurrentModelState] = useState(getCurrentModel);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -139,6 +145,11 @@ export function SettingsDialog({
             {section === "apprentissage" && (
               <section aria-label="Apprentissage">
                 <ReglagesApprentissage settings={settings} setSettings={setSettings} />
+              </section>
+            )}
+            {section === "applications" && (
+              <section aria-label="Applications">
+                <ReglagesApplications />
               </section>
             )}
             {section === "mises-a-jour" && appUpdate && <UpdateSettings update={appUpdate} />}
