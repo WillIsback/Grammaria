@@ -49,17 +49,19 @@ pub struct Reglages {
     pub demarrage_session: bool,
     /// Applications où le raccourci répond (identifiants de `applications.rs`).
     pub applications: Vec<String>,
-    /// Raccourci global (ex. « Ctrl+Shift+Space ») ; None : coupé.
+    /// Raccourci global (ex. « Ctrl+Shift+Space », « Alt+Command+G » sur Mac) ; None : coupé.
     pub raccourci: Option<String>,
 }
 
-/// Ce que le raccourci a trouvé, lu par la bulle.
+/// Ce que le raccourci a trouvé, lu par la bulle. `Permission` : macOS sans la
+/// permission Accessibilité (le système vient de la demander).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "etat", rename_all = "camelCase")]
 pub enum Selection {
     Texte { texte: String },
     Vide,
     Refusee { application: String },
+    Permission,
 }
 
 /// Vrai sous Wayland : ni raccourci global ni copier-coller simulé.
@@ -320,6 +322,7 @@ mod tests {
     fn raccourcis_valides_et_invalides() {
         assert!(lire_raccourci("Ctrl+Shift+Space").is_ok());
         assert!(lire_raccourci("CommandOrControl+Alt+G").is_ok());
+        assert!(lire_raccourci("Alt+Command+G").is_ok());
         assert!(lire_raccourci("Ctrl+Truc").is_err());
         assert!(lire_raccourci("").is_err());
     }

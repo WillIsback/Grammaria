@@ -17,7 +17,8 @@ export interface ReglagesIntegration {
 export type Selection =
   | { etat: "texte"; texte: string }
   | { etat: "vide" }
-  | { etat: "refusee"; application: string };
+  | { etat: "refusee"; application: string }
+  | { etat: "permission" };
 
 /** Application installée, détectée par Rust. */
 export interface Application {
