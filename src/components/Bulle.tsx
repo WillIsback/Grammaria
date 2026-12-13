@@ -77,6 +77,9 @@ export function Bulle() {
   if (selection === null) message = "Aucune sélection à corriger.";
   else if (selection?.etat === "vide")
     message = "Aucun texte sélectionné : sélectionnez du texte, puis le raccourci.";
+  else if (selection?.etat === "permission")
+    message =
+      "Grammaria a besoin de la permission Accessibilité pour copier la sélection : Réglages Système → Confidentialité et sécurité → Accessibilité, activez Grammaria, puis relancez le raccourci.";
   else if (selection?.etat === "refusee")
     message = `Application non autorisée${selection.application ? ` (${selection.application})` : ""} : autorisez-la dans Paramètres → Applications.`;
 

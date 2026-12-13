@@ -18,7 +18,10 @@ import { imposer, useStrategies } from "./Impose";
 import { CasesACocher } from "./ReglagesCorrection";
 import { sectionTitle } from "./Sidebar";
 
-const RACCOURCI_PROPOSE = "Ctrl+Shift+Space";
+/** ⌥⌘G sur Mac (#168). */
+const RACCOURCI_PROPOSE = navigator.userAgent.includes("Mac")
+  ? "Alt+Command+G"
+  : "Ctrl+Shift+Space";
 
 export function ReglagesApplications() {
   const [reglages, setReglages] = useState<ReglagesIntegration | null>(null);

@@ -1,7 +1,7 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use enigo::{Direction, Enigo, Key, Keyboard};
+use enigo::{Direction, Enigo, Key, Keyboard, NewConError, Settings};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
@@ -27,7 +27,16 @@ pub(super) fn capturer(app: &AppHandle) {
     let etat = app.state::<Integration>();
     let autorisees = etat.reglages().applications;
     let capture = match applications::premier_plan() {
-        Some(id) if applications::autorisee(&id, &autorisees) => copier_selection(app),
+        Some(id) if applications::autorisee(&id, &autorisees) => {
+            if sans_permission() {
+                Capture {
+                    selection: Selection::Permission,
+                    source: Source::PressePapiers(None),
+                }
+            } else {
+                copier_selection(app)
+            }
+        }
         id => Capture {
             selection: Selection::Refusee {
                 application: id.map(|id| applications::nom(&id)).unwrap_or_default(),
@@ -81,18 +90,34 @@ fn copier_selection(app: &AppHandle) -> Capture {
     }
 }
 
-/// Ctrl + `lettre`, après avoir relâché les modificateurs restés enfoncés.
+/// ⌘ sous macOS (#168), Ctrl ailleurs.
+const MODIFICATEUR: Key = if cfg!(target_os = "macos") {
+    Key::Meta
+} else {
+    Key::Control
+};
+
+/// macOS sans la permission Accessibilité : enigo ouvre alors la demande du système.
+fn sans_permission() -> bool {
+    cfg!(target_os = "macos")
+        && matches!(
+            Enigo::new(&Settings::default()),
+            Err(NewConError::NoPermission)
+        )
+}
+
+/// Ctrl (⌘ sous macOS) + `lettre`, après avoir relâché les modificateurs restés enfoncés.
 pub(super) fn combinaison(lettre: char) -> Result<(), String> {
-    let mut clavier = Enigo::new(&enigo::Settings::default()).map_err(|e| e.to_string())?;
-    for touche in [Key::Shift, Key::Alt, Key::Meta] {
+    let mut clavier = Enigo::new(&Settings::default()).map_err(|e| e.to_string())?;
+    for touche in [Key::Shift, Key::Alt, Key::Meta, Key::Control] {
         let _ = clavier.key(touche, Direction::Release);
     }
     clavier
-        .key(Key::Control, Direction::Press)
+        .key(MODIFICATEUR, Direction::Press)
         .map_err(|e| e.to_string())?;
     let frappe = clavier.key(Key::Unicode(lettre), Direction::Click);
     clavier
-        .key(Key::Control, Direction::Release)
+        .key(MODIFICATEUR, Direction::Release)
         .map_err(|e| e.to_string())?;
     frappe.map_err(|e| e.to_string())
 }

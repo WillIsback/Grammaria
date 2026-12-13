@@ -130,7 +130,14 @@ fn entree(compte: &str) -> keyring_core::Result<keyring_core::Entry> {
     zbus_secret_service_keyring_store::Store::new()?.build(SERVICE, compte, Some(&options))
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+/// Entrée du trousseau de session macOS (« login »), expérimental (#104).
+#[cfg(target_os = "macos")]
+fn entree(compte: &str) -> keyring_core::Result<keyring_core::Entry> {
+    use keyring_core::api::CredentialStoreApi;
+    apple_native_keyring_store::keychain::Store::new()?.build(SERVICE, compte, None)
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn entree(_compte: &str) -> keyring_core::Result<keyring_core::Entry> {
     Err(keyring_core::Error::NoDefaultStore)
 }

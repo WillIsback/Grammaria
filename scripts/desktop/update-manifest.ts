@@ -4,8 +4,9 @@
  * L'application installée lit ce fichier sur la dernière release stable de
  * GitHub (…/releases/latest/download/latest.json) : il annonce la version, et
  * pour chaque plateforme l'adresse du paquet et sa signature. Seuls
- * l'installeur Windows NSIS et l'AppImage se mettent à jour seuls ; le MSI et
- * le .deb n'y figurent pas.
+ * l'installeur Windows NSIS, l'AppImage et l'archive .app de macOS (universelle,
+ * expérimentale) se mettent à jour seuls ; le MSI, le .deb et le .dmg n'y
+ * figurent pas.
  *
  * Usage (Node ≥ 22.18, qui exécute ce module TypeScript tel quel ; Bun convient aussi) :
  *   node scripts/desktop/update-manifest.ts <dossier des paquets> <tag> <propriétaire/dépôt>
@@ -31,18 +32,20 @@ export interface UpdateManifest {
 const PACKAGES: { pattern: RegExp; os: string; installer: string }[] = [
   { pattern: /_([A-Za-z0-9]+)\.AppImage$/, os: "linux", installer: "appimage" },
   { pattern: /_([A-Za-z0-9]+)-setup\.exe$/, os: "windows", installer: "nsis" },
+  { pattern: /_([A-Za-z0-9]+)_experimental\.app\.tar\.gz$/, os: "darwin", installer: "app" },
 ];
 
-/** Architecture dans le nom du paquet → architecture attendue par l'application. */
-const ARCHS: Record<string, string> = {
-  amd64: "x86_64",
-  x64: "x86_64",
-  aarch64: "aarch64",
-  arm64: "aarch64",
+/** Architecture dans le nom du paquet → architectures attendues par l'application. */
+const ARCHS: Record<string, string[]> = {
+  amd64: ["x86_64"],
+  x64: ["x86_64"],
+  aarch64: ["aarch64"],
+  arm64: ["aarch64"],
+  universal: ["aarch64", "x86_64"],
 };
 
 /** Systèmes que chaque release doit couvrir. */
-const REQUIRED_OS = ["linux", "windows"];
+const REQUIRED_OS = ["linux", "windows", "darwin"];
 
 /**
  * Construit le manifeste à partir des signatures trouvées. Refuse une
@@ -68,8 +71,8 @@ export function buildUpdateManifest(options: {
     const file = name.replace(/\.sig$/, "");
     const kind = PACKAGES.find(({ pattern }) => pattern.test(file));
     if (!kind) continue; // .deb.sig, .msi.sig : pas de mise à jour automatique
-    const arch = ARCHS[kind.pattern.exec(file)?.[1] ?? ""];
-    if (!arch) throw new Error(`Architecture inconnue dans le nom du paquet : ${file}`);
+    const archs = ARCHS[kind.pattern.exec(file)?.[1] ?? ""];
+    if (!archs) throw new Error(`Architecture inconnue dans le nom du paquet : ${file}`);
     if (!signature.trim()) throw new Error(`Signature vide : ${name}`);
     const entry = {
       signature: signature.trim(),
@@ -77,8 +80,10 @@ export function buildUpdateManifest(options: {
     };
     // L'application cherche d'abord « système-architecture-installeur », puis
     // « système-architecture » : les deux clés désignent le même paquet.
-    platforms[`${kind.os}-${arch}`] = entry;
-    platforms[`${kind.os}-${arch}-${kind.installer}`] = entry;
+    for (const arch of archs) {
+      platforms[`${kind.os}-${arch}`] = entry;
+      platforms[`${kind.os}-${arch}-${kind.installer}`] = entry;
+    }
     covered.add(kind.os);
   }
 
