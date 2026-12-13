@@ -81,7 +81,10 @@
         "installMode": "currentUser"
       },
       "wix": {
-        "language": "fr-FR"
+        "language": "fr-FR",
+        "upgradeCode": "52c952dd-0017-574a-97fd-8ceb8d6768f1",
+        "fragmentPaths": ["wix/grammaria.wxs"],
+        "componentGroupRefs": ["GrammariaDSI"]
       }
     }
   }
