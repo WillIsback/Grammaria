@@ -91,7 +91,14 @@ export function Bulle() {
         className="flex items-center justify-between px-4 h-9 border-b border-gray-200/70 dark:border-gray-800/70 text-xs font-semibold"
       >
         Grammaria
-        <button type="button" aria-label="Fermer" onClick={fermer} className="px-2 text-gray-500">
+        {/* Hors tabulation : Échap ferme déjà, Tab mène d'abord à Remplacer (#178). */}
+        <button
+          type="button"
+          aria-label="Fermer"
+          tabIndex={-1}
+          onClick={fermer}
+          className="px-2 text-gray-500"
+        >
           ×
         </button>
       </div>
