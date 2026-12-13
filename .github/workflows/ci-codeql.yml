@@ -1,0 +1,84 @@
+# SAST CodeQL, suite security-extended (la qualité relève de vp check et clippy).
+# - PR : JavaScript/TypeScript s'il est modifié. Rust (src-tauri et ses
+#   dépendances, long) seulement avec l'étiquette `ci:rust` et du Rust modifié.
+# - Hors PR (hebdomadaire, manuel, gate de release.yml) : les deux langages.
+name: ci-codeql
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: codeql-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Langages modifiés
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      langues: ${{ steps.diff.outputs.langues }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Détecter les langages touchés
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RUST_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:rust') }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BASE_SHA:-}" ]; then
+            echo 'langues=["javascript-typescript","rust"]' >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only "$BASE_SHA" HEAD)
+          l=()
+          grep -qE '\.(ts|tsx|js|mjs|cjs)$|(^|/)package(-lock)?\.json$|ci-codeql\.yml$' <<<"$files" && l+=('"javascript-typescript"')
+          [ "$RUST_LABEL" = true ] && grep -qE '\.rs$|(^|/)Cargo\.(toml|lock)$' <<<"$files" && l+=('"rust"')
+          echo "langues=[$(IFS=,; echo "${l[*]}")]" | tee -a "$GITHUB_OUTPUT"
+
+  analyze:
+    name: CodeQL (${{ matrix.langue }})
+    needs: changes
+    if: needs.changes.outputs.langues != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        langue: ${{ fromJSON(needs.changes.outputs.langues) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: ${{ matrix.langue }}
+          build-mode: none
+          queries: security-extended
+          # Code généré ou hors produit : sites construits, bancs d'essai.
+          config: |
+            paths-ignore:
+              - "**/dist/**"
+              - benchmark/**
+
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          category: "/language:${{ matrix.langue }}"
