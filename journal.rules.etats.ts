@@ -38,7 +38,12 @@ export type RuleHistoryType =
   /** Question de révision posée pendant l'attente, et sa réponse (issue #62). */
   | "revision"
   | "revision_juste"
-  | "revision_fausse";
+  | "revision_fausse"
+  /** Réponses aux événements (#107), en texte libre dans `rule_events.type`. */
+  | "explication"
+  | "rappel"
+  | "confirmation"
+  | "attention";
 
 /** Une ligne datée de l'historique d'une règle (`GET /api/rules/events`). */
 export interface RuleHistoryEntry {

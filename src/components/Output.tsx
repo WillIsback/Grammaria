@@ -172,7 +172,10 @@ export function Output({
       ? choix.masque
       : null;
   // Astuce : la forme corrigée qu'elle explique est surlignée dans le texte.
-  const position = interventionAffichee?.type === "astuce" ? interventionAffichee.position : null;
+  const position =
+    interventionAffichee && "position" in interventionAffichee
+      ? interventionAffichee.position
+      : null;
   const surligne =
     masque ??
     (position && position.end <= outputText.length && position.start < position.end

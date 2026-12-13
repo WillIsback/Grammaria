@@ -2,7 +2,7 @@ import type { AnswerResult } from "./api/deps.ts";
 import { estConflit, type JournalDriver, type Query, type Statement } from "./journal.driver.ts";
 import type { Analysis } from "./src/analysis/analyze.ts";
 import { ficheDe, libelleSansFiche } from "./src/analysis/fiches.ts";
-import { entreDansLeCycle, type RuleState } from "./src/analysis/regles/cycle.ts";
+import { entreDansLeCycle, jourLocal, type RuleState } from "./src/analysis/regles/cycle.ts";
 import {
   type Candidat,
   choisirIntervention,
@@ -34,15 +34,8 @@ import {
   TYPES_CHOIX,
 } from "./journal.rules.etats.ts";
 
-/**
- * Candidat du texte courant, avant la mise à jour de son état. `attention` :
- * faute d'attention (#108), à laquelle répondra le rappel bref de #107.
- */
-type CandidatTexte = Omit<Candidat, "state"> & {
-  state: RuleState;
-  count: number;
-  attention?: boolean;
-};
+/** Candidat du texte courant, avant la mise à jour de son état. */
+type CandidatTexte = Candidat & { count: number };
 
 /** Règles fautives du texte qui entrent dans le cycle, dans l'ordre du texte. */
 function candidatsDuTexte(analysis: Analysis): Map<string, CandidatTexte> {
@@ -88,6 +81,8 @@ export interface InstantaneSuivi {
   dernieresFautes: DerniereFaute[];
   /** Emplois corrects journalisés des règles en attente d'usage (issue #60). */
   emplois: { ruleKey: string; at: number }[];
+  /** Confirmations des dernières 24 h (#107) ; absent : aucune. */
+  confirmations?: { ruleKey: string; at: number }[];
   /** Graine du tirage des règles témoins (#93), null si absente. */
   graine: string | null;
 }
@@ -141,13 +136,19 @@ export function requetesSuivi(analysis: Analysis, now: number): Query[] {
             ORDER BY created_at, id`,
       params: [limite],
     },
+    {
+      sql: `SELECT rule_key AS ruleKey, created_at AS at FROM rule_events
+            WHERE type = 'confirmation' AND created_at > ?`,
+      params: [now - jourMs()],
+    },
     REQUETE_GRAINE,
   ];
 }
 
 export function lireInstantaneSuivi(lignes: unknown[][]): InstantaneSuivi {
-  const [etats, fautesRecentes, textes, dernieresFautes, emplois, graine = []] = lignes;
-  const instantane = { etats, fautesRecentes, textes, dernieresFautes, emplois };
+  const [etats, fautesRecentes, textes, dernieresFautes, emplois, confirmations, graine = []] =
+    lignes;
+  const instantane = { etats, fautesRecentes, textes, dernieresFautes, emplois, confirmations };
   return { ...instantane, graine: lireGraine(graine) } as InstantaneSuivi;
 }
 
@@ -155,7 +156,7 @@ export function lireInstantaneSuivi(lignes: unknown[][]): InstantaneSuivi {
 export interface PlanSuivi {
   suivi: Suivi;
   statements: Statement[];
-  /** Rang, dans `statements`, de l'événement « choix » (son id est le `choiceId`). */
+  /** Rang, dans `statements`, de l'événement « choix » ou « rappel » (son id identifie l'intervention). */
   indexChoix: number | null;
   /** Événements en attente, dans l'ordre d'écriture. */
   evenements: EvenementEnAttente[];
@@ -182,9 +183,12 @@ export function planifierSuivi(
     ajouter(recentes, f.ruleKey, f.at);
   }
   for (const [ruleKey, candidat] of candidats) {
-    candidat.attention = estAttention({ ruleKey }, emploisTexte);
+    const attention = estAttention({ ruleKey }, emploisTexte);
+    const acquise = etats.get(ruleKey)?.state === "acquise";
     const avant = recentes.get(ruleKey) ?? [];
-    candidat.state = etats.applyFault(ruleKey, candidat.count, now, avant, candidat.attention);
+    candidat.state = etats.applyFault(ruleKey, candidat.count, now, avant, attention);
+    if (acquise && candidat.state.state !== "acquise") candidat.evenement = "rechute";
+    else if (attention) candidat.evenement = "attention";
   }
 
   // Le texte courant compte parmi les textes de l'usage.
@@ -194,6 +198,10 @@ export function planifierSuivi(
   // texte, reçoit un événement daté « emploi » (ni mot ni phrase). Sans le
   // texte d'origine, on ne sait rien des emplois : le critère reste celui des textes.
   let emploisDe: ((ruleKey: string) => number[]) | undefined;
+  const confirmables: Candidat[] = [];
+  const confirmees = (instantane.confirmations ?? []).filter(
+    (c) => jourLocal(c.at) === jourLocal(now),
+  );
   if (options.original !== undefined) {
     const emplois = new Map<string, number[]>();
     for (const e of instantane.emplois ?? []) {
@@ -205,6 +213,13 @@ export function planifierSuivi(
       if (etat !== "signalee" && etat !== "travaillee") continue;
       etats.log(ruleKey, now, "emploi");
       ajouter(emplois, ruleKey, now);
+      // Emploi correct après une astuce : confirmation, bornée par jour (#107).
+      const state = etats.get(ruleKey)!;
+      const deja = confirmees.filter((c) => c.ruleKey === ruleKey).length;
+      if (state.tipsShown > 0 && deja < SEUILS.confirmationsParRegleEtParJour) {
+        const titre = ficheDe(ruleKey)?.titre ?? ruleKey;
+        confirmables.push({ state, titre, astuce: null, passages: [], evenement: "emploi" });
+      }
     }
     emploisDe = (ruleKey) => emplois.get(ruleKey) ?? [];
   }
@@ -223,10 +238,11 @@ export function planifierSuivi(
   const proposee = options.sansIntervention
     ? null
     : choisirIntervention(
-        // Faute d'attention : ni astuce ni choix (rappel bref à venir, #107).
-        [...candidats.values()].filter(
-          (c) => !c.attention && !estDifferee(c.state, instantane.graine, now),
-        ),
+        // Règles différées (témoins) : aucune intervention ; une règle acquise : sa réussite.
+        [
+          ...candidats.values(),
+          ...confirmables.filter((c) => !acquises.includes(c.state.ruleKey)),
+        ].filter((c) => !estDifferee(c.state, instantane.graine, now)),
         options.original ?? "",
         now,
         options.random,
@@ -237,15 +253,16 @@ export function planifierSuivi(
   let intervention: Intervention | null = null;
   let rangChoix: number | null = null;
   if (proposee) {
-    etats.apply(proposee.ruleKey, { type: proposee.type }, {}, now);
-    const rang = etats.log(proposee.ruleKey, now, proposee.type);
-    if (proposee.type === "choix") {
-      rangChoix = rang;
-      // L'identifiant est celui de l'événement « choix », connu après le lot.
-      intervention = { ...proposee, choiceId: 0 };
-    } else {
-      intervention = proposee;
+    // Journalisée comme les autres sollicitations ; la confirmation ne consomme pas le budget.
+    const type = proposee.type === "rappel_acquise" ? "rappel" : proposee.type;
+    if (type !== "confirmation" && type !== "explication") {
+      etats.apply(proposee.ruleKey, { type }, {}, now);
     }
+    const rang = etats.log(proposee.ruleKey, now, type);
+    // L'identifiant du choix ou de la question du rappel est l'id de son événement.
+    if (type === "choix" || (proposee.type === "rappel_acquise" && proposee.question))
+      rangChoix = rang;
+    intervention = proposee;
   }
   const { statements, nombreEtats } = etats.statements();
   return {
@@ -297,6 +314,8 @@ export class RuleStore {
     const etats = new EtatsEnMemoire([state]);
     etats.apply(choix.ruleKey, { type: "reponse", correct }, {}, now, state);
     etats.log(choix.ruleKey, now, correct ? "reponse_juste" : "reponse_fausse");
+    // Mauvaise réponse : l'écran affiche l'explication de la fiche (#107).
+    if (!correct) etats.log(choix.ruleKey, now, "explication");
     const { statements, nombreEtats } = etats.statements();
     // Garde : l'état n'est écrit que si le choix est toujours en attente ; sinon
     // `expectChanges` annule le lot entier (réponse concurrente).
@@ -363,13 +382,14 @@ export class RuleStore {
   async answerRevision(reviewId: number, correct: boolean, now: number): Promise<AnswerResult> {
     const [[question], [{ n }]] = (await this.driver.readMany([
       {
-        sql: "SELECT rule_key AS ruleKey FROM rule_events WHERE id = ? AND type = 'revision'",
+        sql: "SELECT rule_key AS ruleKey FROM rule_events WHERE id = ? AND type IN ('revision', 'rappel')",
         params: [reviewId],
       },
       {
         sql: `SELECT COUNT(*) AS n FROM rule_events
-              WHERE rule_key = (SELECT rule_key FROM rule_events WHERE id = ?1 AND type = 'revision')
-                AND id > ?1 AND type IN ('revision', 'revision_juste', 'revision_fausse')`,
+              WHERE rule_key = (SELECT rule_key FROM rule_events
+                                WHERE id = ?1 AND type IN ('revision', 'rappel'))
+                AND id > ?1 AND type IN ('revision', 'rappel', 'revision_juste', 'revision_fausse')`,
         params: [reviewId],
       },
     ])) as [{ ruleKey: string }[], { n: number }[]];

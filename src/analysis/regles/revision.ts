@@ -16,7 +16,7 @@
  */
 import { ficheDe } from "../fiches";
 import { peutSolliciter, type RuleState } from "./cycle";
-import { deuxFormes, type InterventionChoix } from "./intervention";
+import type { FormeChoix, InterventionChoix } from "./intervention";
 import { jourMs, SEUILS, type Seuils } from "./seuils";
 
 /** Phrase à trou : `avant` + forme + `apres`. */
@@ -160,6 +160,23 @@ export const EXEMPLES_REVISION: Record<string, readonly ExempleRevision[]> = {
   ],
 };
 
+/** Les deux formes d'une question, dans un ordre tiré par `random` (valeur dans [0, 1[). */
+export function deuxFormes(
+  bonne: string,
+  mauvaise: string,
+  random: () => number,
+): [FormeChoix, FormeChoix] {
+  const juste: FormeChoix = { texte: bonne, correcte: true };
+  const fausse: FormeChoix = { texte: mauvaise, correcte: false };
+  return random() < 0.5 ? [juste, fausse] : [fausse, juste];
+}
+
+/** Première phrase d'exemple de la règle, complète ; null sans exemple (#107). */
+export function phraseExemple(ruleKey: string): string | null {
+  const e = EXEMPLES_REVISION[ruleKey]?.[0];
+  return e ? `${e.avant}${e.bonne}${e.apres}` : null;
+}
+
 /**
  * Question choisie par la logique pure, avant que le journal lui donne son
  * identifiant : les mêmes champs que le choix à deux formes, sur une phrase d'exemple.
@@ -208,14 +225,17 @@ export function choisirRevision(
       (s) => now - reference(s) >= intervalleRevisionJours(justes(s.ruleKey), seuils) * jourMs(),
     )
     .sort((a, b) => reference(a) - reference(b) || a.ruleKey.localeCompare(b.ruleKey));
-  const regle = dues[0];
-  if (!regle) return null;
+  return dues[0] ? questionSur(dues[0].ruleKey, random) : null;
+}
 
-  const exemples = EXEMPLES_REVISION[regle.ruleKey];
+/** Question sur une phrase d'exemple de la règle, ou null sans fiche ni exemple. */
+export function questionSur(ruleKey: string, random: () => number): RevisionProposee | null {
+  const exemples = EXEMPLES_REVISION[ruleKey] ?? [];
+  const fiche = ficheDe(ruleKey);
+  if (!fiche || exemples.length === 0) return null;
   const exemple = exemples[Math.min(Math.floor(random() * exemples.length), exemples.length - 1)];
-  const fiche = ficheDe(regle.ruleKey)!;
   return {
-    ruleKey: regle.ruleKey,
+    ruleKey,
     titre: fiche.titre,
     explication: fiche.astuce,
     avant: exemple.avant,

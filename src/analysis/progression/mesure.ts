@@ -110,7 +110,15 @@ export interface MesureRegle {
   rechutes: number;
   /** Première acquisition ; null si la règle n'a jamais été acquise. */
   acquiseLe: number | null;
+  /** Réponses aux événements du journal (#107), par type. */
+  reponses: Record<ReponseJournal, number>;
 }
+
+/** Types d'événement des réponses de #107, comptés par règle dans l'export. */
+export const REPONSES_JOURNAL = ["explication", "rappel", "confirmation", "attention"] as const;
+export type ReponseJournal = (typeof REPONSES_JOURNAL)[number];
+const aucuneReponse = () =>
+  Object.fromEntries(REPONSES_JOURNAL.map((t) => [t, 0])) as Record<ReponseJournal, number>;
 
 export interface SyntheseGroupe {
   /** Règles du groupe, et celles dont le volume suffit (seules additionnées). */
@@ -202,6 +210,7 @@ export function calculerMesure(entree: EntreeMesure, seuils: Seuils = SEUILS): M
     fausses: number;
     rechutes: number;
     acquiseLe: number | null;
+    reponses: Record<ReponseJournal, number>;
   }
   const historiques = new Map<string, Historique>();
   for (const e of entree.events) {
@@ -216,6 +225,7 @@ export function calculerMesure(entree: EntreeMesure, seuils: Seuils = SEUILS): M
         fausses: 0,
         rechutes: 0,
         acquiseLe: null,
+        reponses: aucuneReponse(),
       };
       historiques.set(e.ruleKey, h);
     }
@@ -240,6 +250,11 @@ export function calculerMesure(entree: EntreeMesure, seuils: Seuils = SEUILS): M
       case "acquise":
         h.acquiseLe = Math.min(h.acquiseLe ?? e.at, e.at);
         break;
+      case "explication":
+      case "rappel":
+      case "confirmation":
+      case "attention":
+        h.reponses[e.type]++;
     }
   }
   const etats = new Map(entree.states.map((s) => [s.ruleKey, s]));
@@ -288,6 +303,7 @@ export function calculerMesure(entree: EntreeMesure, seuils: Seuils = SEUILS): M
       reponsesFausses: h?.fausses ?? 0,
       rechutes: h?.rechutes ?? 0,
       acquiseLe: h?.acquiseLe ?? null,
+      reponses: h?.reponses ?? aucuneReponse(),
     };
   };
 

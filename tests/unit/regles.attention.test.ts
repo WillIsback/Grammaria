@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { analyze } from "../../src/analysis/analyze";
 import { emploisDuTexte, estAttention } from "../../src/analysis/regles/attention";
 import { appliquerEvenement, type RuleState } from "../../src/analysis/regles/cycle";
-import { JOUR_MS, SEUILS } from "../../src/analysis/regles/seuils";
+import { ATTENTION_REPOUSSE_ACQUISITION, JOUR_MS, SEUILS } from "../../src/analysis/regles/seuils";
 
 /** Fautes du texte corrigé, chacune marquée « d'attention » ou non. */
 function attentionDes(original: string, corrige: string) {
@@ -63,7 +63,7 @@ describe("cycle — une faute d'attention ne fait pas avancer l'état (#108)", (
     const une = faute(null, true).state;
     const r = faute(une, true, J0 + 2, [J0, J0 + 1]);
     expect(r.transitions).toEqual([]);
-    expect(r.state).toMatchObject({ state: "observee", occurrences: 2, lastFaultAt: J0 + 2 });
+    expect(r.state).toMatchObject({ state: "observee", occurrences: 2, lastFaultAt: J0 });
     // La même faute, sans attention, aurait signalé la règle.
     expect(faute(une, false, J0 + 2, [J0, J0 + 1]).state.state).toBe("signalee");
   });
@@ -81,5 +81,37 @@ describe("cycle — une faute d'attention ne fait pas avancer l'état (#108)", (
     const r = faute(acquise, true);
     expect(r.transitions).toEqual([]);
     expect(r.state).toMatchObject({ state: "acquise", relapses: 0 });
+  });
+});
+
+// Décision par défaut de #107, en attente de Will : une faute d'attention ne
+// repousse pas l'acquisition. Pour l'inverser : ATTENTION_REPOUSSE_ACQUISITION.
+describe("cycle — une faute d'attention ne met pas à jour la dernière faute (#107)", () => {
+  const J0 = new Date(2026, 10, 2, 12).getTime();
+  const base: RuleState = {
+    ...appliquerEvenement("PAIRE:on/ont", null, { type: "faute", count: 1 }, {}, J0)!.state,
+    state: "signalee",
+  };
+  const faute = (attention: boolean) =>
+    appliquerEvenement(
+      "PAIRE:on/ont",
+      base,
+      { type: "faute", count: 1, attention },
+      {},
+      J0 + 3 * JOUR_MS,
+    )!.state;
+
+  it("la faute est comptée, mais la date de dernière faute ne bouge pas", () => {
+    expect(ATTENTION_REPOUSSE_ACQUISITION).toBe(false);
+    expect(faute(true)).toMatchObject({ occurrences: 2, lastFaultAt: J0 });
+    expect(faute(false).lastFaultAt).toBe(J0 + 3 * JOUR_MS);
+  });
+
+  it("le rappel d'attention et le rappel d'acquise consomment le budget du jour, sans astuce", () => {
+    for (const type of ["attention", "rappel"] as const) {
+      const r = appliquerEvenement("PAIRE:on/ont", base, { type }, {}, J0 + 1)!.state;
+      expect(r).toMatchObject({ lastSolicitedAt: J0 + 1, solicitationsThatDay: 1, tipsShown: 0 });
+      expect(r.state).toBe("signalee");
+    }
   });
 });

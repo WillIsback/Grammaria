@@ -139,6 +139,8 @@ describe("Journal — cycle de vie des règles", () => {
       ruleKey: ON,
       titre: "on / ont",
       explication: expect.stringContaining("avaient"),
+      // Exemple de la fiche, cité après une mauvaise réponse (#107).
+      exemple: "Les clients ont confirmé leur venue.",
       avant: "Hier, ils ",
       apres: " mangé tous les gâteaux.",
       formes: [
@@ -174,7 +176,8 @@ describe("Journal — cycle de vie des règles", () => {
       choicesCorrect: 0,
       choicesWrong: 1,
     });
-    expect((await journal.ruleEvents({ limit: 1 }))[0]).toMatchObject({
+    // La mauvaise réponse est suivie de l'explication affichée (#107).
+    expect((await journal.ruleEvents({ limit: 2 }))[1]).toMatchObject({
       ruleKey: ON,
       type: "reponse_fausse",
       at: dernier + 500,
@@ -284,18 +287,20 @@ describe("Journal — cycle de vie des règles", () => {
     expect((await corriger(journal, EMPLOI_ON, acquis + DAY)).reussites).toEqual([]);
 
     const rechute = await corriger(journal, FAUTE_ON, acquis + 2 * DAY);
-    expect(rechute.intervention).toMatchObject({ type: "astuce", ruleKey: ON });
+    // Rechute : rappel « Vous l'aviez acquise » et question de révision (#107).
+    expect(rechute.intervention).toMatchObject({ type: "rappel_acquise", ruleKey: ON });
     expect(await regle(journal)).toMatchObject({
       state: "signalee",
       relapses: 1,
       acquiredAt: null,
-      tipsShown: 1,
+      tipsShown: 0,
     });
 
     const types = (await journal.ruleEvents({ ruleKey: ON, limit: 1000 }))
       .map((e) => e.type)
       .reverse();
-    expect(types.filter((t) => !["astuce", "choix", "emploi"].includes(t))).toEqual([
+    const sollicitations = ["astuce", "choix", "emploi", "confirmation", "rappel"];
+    expect(types.filter((t) => !sollicitations.includes(t))).toEqual([
       "observee",
       "signalee",
       "travaillee",

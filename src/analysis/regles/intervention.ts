@@ -1,13 +1,15 @@
 /**
  * Intervention à afficher près du bouton Copier pour un texte corrigé.
  *
- * Logique pure, décidée côté serveur : parmi les règles fautives du texte, on
- * retient au plus une intervention (un choix à deux formes pour une règle
- * « travaillée », sinon une astuce), dans le respect du budget de friction.
+ * Logique pure, décidée côté serveur : chaque événement du texte appelle sa
+ * réponse (table `REPONSES`, #107) ; on en retient au plus une, selon
+ * `PRIORITE`, dans le respect du budget de friction. Rien n'est demandé avant
+ * Copier : le choix à deux formes copie lui aussi.
  */
 import type { AnalyzedCorrection } from "../analyze";
 import { diffHunks } from "../diff";
-import { peutSolliciter, type RuleState } from "./cycle";
+import { type EtatCycle, peutSolliciter, type RuleState } from "./cycle";
+import { deuxFormes, phraseExemple, type QuestionRevision, questionSur } from "./revision";
 import { SEUILS, type Seuils } from "./seuils";
 
 export interface FormeChoix {
@@ -39,8 +41,9 @@ export interface InterventionChoix {
   choiceId: number;
   ruleKey: string;
   titre: string;
-  /** Affichée quand la mauvaise forme est cliquée. */
+  /** Affichée quand la mauvaise forme est cliquée, avec `exemple` s'il existe. */
   explication: string;
+  exemple?: string;
   /** Extrait de la phrase de l'utilisateur avant et après la forme. */
   avant: string;
   apres: string;
@@ -55,16 +58,60 @@ export interface InterventionChoix {
   masque?: { start: number; end: number };
 }
 
-export type Intervention = InterventionAstuce | InterventionChoix;
+type Regle = { ruleKey: string; titre: string };
+/** Mauvaise réponse au choix (#107) : la règle de la fiche et son exemple. */
+export type InterventionExplication = Regle & { type: "explication"; texte: string } & {
+  exemple?: string;
+  bonne: string;
+  fautive: string;
+};
+/** Rechute : « Vous l'aviez acquise » et une question de révision (null sans exemple). */
+export type InterventionRappel = Regle & { type: "rappel_acquise"; texte: string } & {
+  question: QuestionRevision | null;
+};
+/** Faute d'attention (#108) : rappel bref de la forme, sans fiche ni choix. */
+export type InterventionAttention = Regle & { type: "attention"; fautive: string } & {
+  corrigee: string;
+  position?: { start: number; end: number };
+};
+/** Emploi correct après une astuce : confirmation brève, sans badge. */
+export type InterventionConfirmation = Regle & { type: "confirmation" };
 
-/** Choix décidé par la logique pure, avant que le journal lui donne son identifiant. */
-type ChoixPropose = Omit<InterventionChoix, "choiceId">;
+export type Intervention =
+  | InterventionAstuce
+  | InterventionChoix
+  | InterventionExplication
+  | InterventionRappel
+  | InterventionAttention
+  | InterventionConfirmation;
+type TypeIntervention = Intervention["type"];
+
+/** Ce qui arrive à une notion : son état, ou l'un des événements de #107. */
+export type Evenement = EtatCycle | "reponse_fausse" | "rechute" | "emploi" | "attention";
+
+/** Réponse à chaque événement ; null : on observe. */
+export const REPONSES: Record<Evenement, TypeIntervention | null> = {
+  observee: null,
+  signalee: "astuce",
+  travaillee: "choix",
+  acquise: null,
+  reponse_fausse: "explication",
+  rechute: "rappel_acquise",
+  emploi: "confirmation",
+  attention: "attention",
+};
+
+/** Priorité entre les réponses d'un même texte : la première l'emporte. */
+export const PRIORITE: readonly TypeIntervention[] = [
+  "rappel_acquise",
+  "choix",
+  "astuce",
+  "attention",
+  "confirmation",
+];
 
 /** Règle devenue « acquise » avec ce texte : message de réussite. */
-export interface Reussite {
-  ruleKey: string;
-  titre: string;
-}
+export type Reussite = Regle;
 
 /** Passage corrigé sur lequel porte l'intervention. */
 export type PassageCorrige = Pick<AnalyzedCorrection, "start" | "end" | "avant" | "apres">;
@@ -77,6 +124,8 @@ export interface Candidat {
   astuce: string | null;
   /** Passages du texte fautifs sur cette règle, dans l'ordre du texte. */
   passages: PassageCorrige[];
+  /** Événement du texte, quand ce n'est pas l'état de la règle (#107). */
+  evenement?: "rechute" | "attention" | "emploi";
 }
 
 const estFrontiere = (ch: string) => ch === "." || ch === "!" || ch === "?" || ch === "\n";
@@ -94,17 +143,6 @@ function couperFin(texte: string, max: number): string {
   const coupe = texte.slice(0, max);
   const espace = coupe.lastIndexOf(" ");
   return `${espace > 0 ? coupe.slice(0, espace) : coupe} …`;
-}
-
-/** Les deux formes d'une question, dans un ordre tiré par `random` (valeur dans [0, 1[). */
-export function deuxFormes(
-  bonne: string,
-  mauvaise: string,
-  random: () => number,
-): [FormeChoix, FormeChoix] {
-  const juste: FormeChoix = { texte: bonne, correcte: true };
-  const fausse: FormeChoix = { texte: mauvaise, correcte: false };
-  return random() < 0.5 ? [juste, fausse] : [fausse, juste];
 }
 
 /**
@@ -202,10 +240,51 @@ function astuceParDefaut(passage: PassageCorrige | undefined): string {
   return "Cette faute revient souvent dans vos textes : relisez ce passage avant d'envoyer.";
 }
 
+/** Réponse `type` pour le candidat `c`, ou null si elle ne se construit pas. */
+function proposer(
+  type: TypeIntervention,
+  c: Candidat,
+  original: string,
+  random: () => number,
+  seuils: Seuils,
+  corrected?: string,
+): Intervention | null {
+  const base = { ruleKey: c.state.ruleKey, titre: c.titre };
+  const passage = c.passages[0];
+  const texte = c.astuce ?? astuceParDefaut(passage);
+  const position = corrected !== undefined && passage ? situer(original, corrected, passage) : null;
+  switch (type) {
+    case "choix":
+      for (const p of c.passages) {
+        const choix = construireChoix(original, p, random, seuils, corrected);
+        const exemple = phraseExemple(c.state.ruleKey);
+        const explication = c.astuce ?? astuceParDefaut(p);
+        if (choix)
+          return { type, choiceId: 0, ...base, explication, ...choix, ...(exemple && { exemple }) };
+      }
+      // Passage qui ne se prête pas au choix : une simple astuce.
+      return proposer("astuce", c, original, random, seuils, corrected);
+    case "astuce":
+      return { type, ...base, texte, ...(position && { position }) };
+    case "rappel_acquise": {
+      const question = questionSur(c.state.ruleKey, random);
+      return { type, ...base, texte, question: question && { ...question, reviewId: 0 } };
+    }
+    case "attention": {
+      const [fautive, corrigee] = [passage?.avant.trim(), passage?.apres.trim()];
+      if (!fautive || !corrigee) return null;
+      return { type, ...base, fautive, corrigee, ...(position && { position }) };
+    }
+    default:
+      return type === "confirmation" ? { type, ...base } : null;
+  }
+}
+
 /**
- * Choisit l'intervention du texte : au plus une, un choix à deux formes
- * passant avant une astuce. Entre deux règles de même rang, celle qui a été
- * sollicitée il y a le plus longtemps, puis la plus fréquente.
+ * Choisit l'intervention du texte : au plus une, la réponse de plus haute
+ * `PRIORITE`. Entre deux réponses de même type, une règle travaillée d'abord,
+ * puis celle sollicitée il y a le plus longtemps, puis la plus fréquente.
+ * Les identifiants (`choiceId`, `reviewId`) valent 0 : voir `identifier`.
  */
 export function choisirIntervention(
   candidats: Candidat[],
@@ -214,46 +293,47 @@ export function choisirIntervention(
   random: () => number = Math.random,
   seuils: Seuils = SEUILS,
   corrected?: string,
-): InterventionAstuce | ChoixPropose | null {
+): Intervention | null {
   const rang = (c: Candidat) => (c.state.state === "travaillee" ? 0 : 1);
-  const eligibles = candidats
-    .filter((c) => c.state.state === "signalee" || c.state.state === "travaillee")
-    .filter((c) => peutSolliciter(c.state, now, seuils))
+  const proposees = candidats
+    .filter((c) => c.state.state !== "observee" && peutSolliciter(c.state, now, seuils))
+    .flatMap((c) => {
+      const type = REPONSES[c.evenement ?? c.state.state];
+      const i = type && proposer(type, c, original, random, seuils, corrected);
+      return i ? [{ c, i }] : [];
+    })
     .sort(
-      (a, b) =>
+      ({ c: a, i: x }, { c: b, i: y }) =>
+        PRIORITE.indexOf(x.type) - PRIORITE.indexOf(y.type) ||
         rang(a) - rang(b) ||
         (a.state.lastSolicitedAt ?? 0) - (b.state.lastSolicitedAt ?? 0) ||
         b.state.occurrences - a.state.occurrences ||
         a.state.ruleKey.localeCompare(b.state.ruleKey),
     );
+  return proposees[0]?.i ?? null;
+}
 
-  // Un choix d'abord, s'il est constructible pour l'une des règles travaillées.
-  for (const c of eligibles) {
-    if (c.state.state !== "travaillee") continue;
-    for (const passage of c.passages) {
-      const choix = construireChoix(original, passage, random, seuils, corrected);
-      if (!choix) continue;
-      return {
-        type: "choix",
-        ruleKey: c.state.ruleKey,
-        titre: c.titre,
-        explication: c.astuce ?? astuceParDefaut(passage),
-        ...choix,
-      };
-    }
+/** Donne à l'intervention l'id de son événement : celui du choix ou du rappel. */
+export function identifier(intervention: Intervention, id: number): Intervention {
+  if (intervention.type === "choix") return { ...intervention, choiceId: id };
+  if (intervention.type === "rappel_acquise" && intervention.question) {
+    return { ...intervention, question: { ...intervention.question, reviewId: id } };
   }
+  return intervention;
+}
 
-  // Sinon une astuce. Une règle travaillée dont le passage ne se prête pas au
-  // choix reçoit elle aussi une simple astuce.
-  const premier = eligibles[0];
-  if (!premier) return null;
-  const passage = premier.passages[0];
-  const position = corrected !== undefined && passage ? situer(original, corrected, passage) : null;
+/** Explication d'une mauvaise réponse au choix : la règle de la fiche et son exemple. */
+export function expliquer(choix: InterventionChoix, forme: FormeChoix): InterventionExplication {
+  const bonne = choix.formes.find((f) => f.correcte)?.texte ?? "";
+  const { ruleKey, titre, explication: texte, exemple } = choix;
+  const fautive = forme.texte;
   return {
-    type: "astuce",
-    ruleKey: premier.state.ruleKey,
-    titre: premier.titre,
-    texte: premier.astuce ?? astuceParDefaut(passage),
-    ...(position && { position }),
+    type: "explication",
+    ruleKey,
+    titre,
+    texte,
+    bonne,
+    fautive,
+    ...(exemple && { exemple }),
   };
 }

@@ -5,6 +5,8 @@ import { LABEL, NEUTRAL, SUCCESS, Trou } from "./InterventionMessage";
 
 interface Props {
   question: QuestionRevision;
+  /** En-tête de la question ; « Vous l'aviez acquise » après une rechute (#107). */
+  libelle?: string;
   /** Forme cliquée : vraie si c'est la bonne. Appelé une seule fois. */
   onAnswer: (correct: boolean) => void;
 }
@@ -14,7 +16,7 @@ interface Props {
  * phrase d'exemple à trou et deux formes. Elle ne bloque rien et ne touche pas
  * au bouton Copier ; l'appelant la retire quand le texte corrigé est prêt.
  */
-export function RevisionQuestion({ question, onAnswer }: Props) {
+export function RevisionQuestion({ question, onAnswer, libelle = "En attendant" }: Props) {
   const [reponse, setReponse] = useState<FormeChoix | null>(null);
   const bonne = question.formes.find((f) => f.correcte)?.texte ?? "";
 
@@ -39,7 +41,10 @@ export function RevisionQuestion({ question, onAnswer }: Props) {
   return (
     <div role="group" aria-label="Question de révision" className={NEUTRAL}>
       <p>
-        <span className={LABEL}>En attendant · {question.titre}</span> — « {question.avant}
+        <span className={LABEL}>
+          {libelle} · {question.titre}
+        </span>{" "}
+        — « {question.avant}
         <Trou />
         {question.apres} »
       </p>
