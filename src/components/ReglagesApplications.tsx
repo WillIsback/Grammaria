@@ -14,9 +14,11 @@ import {
   sousWayland,
 } from "../services/integration";
 
-const RACCOURCI_PROPOSE = "Ctrl+Shift+Space";
+import { imposer, useStrategies } from "./Impose";
 import { CasesACocher } from "./ReglagesCorrection";
 import { sectionTitle } from "./Sidebar";
+
+const RACCOURCI_PROPOSE = "Ctrl+Shift+Space";
 
 export function ReglagesApplications() {
   const [reglages, setReglages] = useState<ReglagesIntegration | null>(null);
@@ -25,6 +27,7 @@ export function ReglagesApplications() {
   const [filtre, setFiltre] = useState("");
   const [wayland, setWayland] = useState(false);
   const [brouillon, setBrouillon] = useState(RACCOURCI_PROPOSE);
+  const strategies = useStrategies();
 
   useEffect(() => {
     sousWayland()
@@ -56,19 +59,25 @@ export function ReglagesApplications() {
     <>
       <CasesACocher
         cases={[
-          {
-            key: "arrierePlan",
-            checked: reglages.arrierePlan,
-            titre: "Rester en arrière-plan",
-            aide: "Fermer la fenêtre garde Grammaria dans la zone de notification.",
-          },
-          {
-            key: "demarrageSession",
-            checked: reglages.arrierePlan && reglages.demarrageSession,
-            disabled: !reglages.arrierePlan,
-            titre: "Démarrer avec la session",
-            aide: "Grammaria se lance en arrière-plan à l'ouverture de la session.",
-          },
+          imposer(
+            {
+              key: "arrierePlan",
+              checked: reglages.arrierePlan,
+              titre: "Rester en arrière-plan",
+              aide: "Fermer la fenêtre garde Grammaria dans la zone de notification.",
+            },
+            strategies.demarrageSession || null,
+          ),
+          imposer(
+            {
+              key: "demarrageSession",
+              checked: reglages.arrierePlan && reglages.demarrageSession,
+              disabled: !reglages.arrierePlan,
+              titre: "Démarrer avec la session",
+              aide: "Grammaria se lance en arrière-plan à l'ouverture de la session.",
+            },
+            strategies.demarrageSession,
+          ),
         ]}
         onChange={(key, valeur) => changer({ [key]: valeur })}
       />
@@ -135,12 +144,21 @@ export function ReglagesApplications() {
           <CasesACocher
             cases={applications
               .filter((a) => a.nom.toLowerCase().includes(filtre.trim().toLowerCase()))
-              .map((a) => ({
-                key: a.id,
-                checked: reglages.applications.includes(a.id),
-                titre: a.nom,
-                aide: a.suggeree ? "Suggérée" : undefined,
-              }))}
+              .map((a) =>
+                imposer(
+                  {
+                    key: a.id,
+                    checked: reglages.applications.includes(a.id),
+                    titre: a.nom,
+                    aide: a.suggeree ? "Suggérée" : undefined,
+                  },
+                  // Imposée par la liste ; verrouillée : figée telle quelle.
+                  strategies.applicationsAutorisees?.includes(a.id) ||
+                    (strategies.applicationsVerrouillees
+                      ? reglages.applications.includes(a.id)
+                      : null),
+                ),
+              )}
             onChange={(id, valeur) =>
               changer({
                 applications: valeur

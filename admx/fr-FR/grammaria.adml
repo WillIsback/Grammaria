@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Grammaria</displayName>
+  <description>Réglages de Grammaria imposés par l'organisation.</description>
+  <resources>
+    <stringTable>
+      <string id="SUPPORTED_Grammaria_0_11">Grammaria 0.11 et versions ultérieures</string>
+      <string id="Grammaria">Grammaria</string>
+      <string id="ApplicationsAutorisees">Applications autorisées</string>
+      <string id="ApplicationsAutorisees_Aide">Applications où le raccourci de Grammaria corrige la sélection, une par ligne : nom de l'exécutable en minuscules, sans « .exe » (par exemple firefox, thunderbird, notepad++).
+
+Activée : ces applications sont autorisées, en plus de celles que l'utilisateur coche (ou à leur place si « Liste des applications verrouillée » est activée).
+Désactivée ou non configurée : l'utilisateur choisit.</string>
+      <string id="ApplicationsVerrouillees">Liste des applications verrouillée</string>
+      <string id="ApplicationsVerrouillees_Aide">Activée : l'utilisateur ne peut pas ajouter d'application ; seules celles de « Applications autorisées » restent autorisées.
+Désactivée ou non configurée : l'utilisateur peut en ajouter.</string>
+      <string id="MisesAJour">Recherche des mises à jour</string>
+      <string id="MisesAJour_Aide">Désactivée : Grammaria ne cherche jamais de nouvelle version ; la DSI déploie les mises à jour (équivaut à la propriété NOUPDATE=1 du .msi).
+Activée ou non configurée : comportement habituel.</string>
+      <string id="Beta">Participation à la bêta</string>
+      <string id="Beta_Aide">Désactivée : les règles témoins sont coupées et l'export anonyme de la bêta est refusé.
+Activée : participation imposée. Non configurée : l'utilisateur choisit.</string>
+      <string id="ModeAssistant">Mode assistant (modèle de langage)</string>
+      <string id="ModeAssistant_Aide">Désactivée : Grammaria n'appelle aucun modèle de langage.
+Activée ou non configurée : comportement habituel.</string>
+      <string id="ModeleLLM">Modèle de langage de l'organisation</string>
+      <string id="ModeleLLM_Aide">Adresse d'un point d'accès compatible OpenAI, interne à l'organisation, et nom du modèle. L'utilisateur ne peut plus choisir le serveur ni le modèle.
+
+La clé API n'est jamais placée dans une stratégie : l'utilisateur la saisit (rangée dans le trousseau du système), ou elle est fournie par la variable d'environnement GRAMMARIA_LLM_API_KEY.</string>
+      <string id="DemarrageSession">Démarrer avec la session</string>
+      <string id="DemarrageSession_Aide">Activée : Grammaria démarre en arrière-plan à l'ouverture de la session (équivaut à la propriété AUTOSTART du .msi).
+Désactivée : jamais. Non configurée : l'utilisateur choisit.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="ApplicationsAutorisees">
+        <multiTextBox refId="ApplicationsAutorisees">Identifiants, un par ligne :</multiTextBox>
+      </presentation>
+      <presentation id="ModeleLLM">
+        <textBox refId="ModeleLLMUrl"><label>Adresse (https://…) :</label></textBox>
+        <textBox refId="ModeleLLMNom"><label>Nom du modèle :</label></textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

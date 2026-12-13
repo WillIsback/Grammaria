@@ -41,6 +41,7 @@ export default defineConfig({
           items: [
             { label: "Application de bureau", link: "/docs/demarrer/application-bureau/" },
             { label: "Installer un serveur", link: "/docs/demarrer/installation/" },
+            { label: "Déploiement pour les DSI", link: "/docs/demarrer/deploiement-dsi/" },
           ],
         },
         {

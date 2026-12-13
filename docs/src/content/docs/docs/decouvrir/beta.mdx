@@ -66,7 +66,7 @@ Avec le **serveur Docker**, le seul flux sortant est celui vers le modèle de la
 ### Imposer un modèle interne
 
 - **Serveur Docker** : le modèle est fixé par l'exploitant (`LLM_TARGET`, voir [Configuration du serveur](/docs/exploiter/configuration/)). Avec un modèle interne, aucun flux ne sort de l'organisation. Attention : le serveur n'a pas d'authentification et ne gère qu'**un seul utilisateur** (un seul journal). Pour la bêta, il faut donc un serveur par testeur.
-- **Application de bureau** : l'utilisateur saisit l'adresse du modèle dans **Paramètres → IA**. Vous pouvez lui donner l'adresse de votre modèle interne. L'application n'a pas de réglage verrouillé : elle ne peut pas empêcher un utilisateur de choisir un autre modèle.
+- **Application de bureau** : l'utilisateur saisit l'adresse du modèle dans **Paramètres → IA**. Depuis la version 0.11, vous pouvez aussi imposer votre modèle interne par stratégie (`ModeleLLMUrl` et `ModeleLLMNom`) : l'utilisateur ne peut plus en choisir un autre. Voir [Déploiement pour les DSI](/docs/demarrer/deploiement-dsi/#imposer-des-réglages-par-stratégie).
 
 ### Ce qui est enregistré sur le poste
 
@@ -90,7 +90,7 @@ Le journal technique de l'application (`grammaria.log`) ne contient ni texte, ni
 - Les **sommes de contrôle SHA-256** de tous les paquets sont publiées avec chaque version.
 - Les **mises à jour sont signées**, et la signature est vérifiée avant l'installation. Un paquet modifié est refusé. Elles sont **proposées, jamais forcées** : rien ne s'installe sans un clic de l'utilisateur. Avec le MSI, l'application signale la nouvelle version, et c'est l'administrateur qui la déploie.
 
-Le détail : [Application de bureau](/docs/demarrer/application-bureau/) et [build, signature et mise à jour](/docs/reference/bureau/).
+Le détail : [Application de bureau](/docs/demarrer/application-bureau/) et [build, signature et mise à jour](/docs/reference/bureau/). Déploiement du MSI, stratégies et désinstallation complète : [Déploiement pour les DSI](/docs/demarrer/deploiement-dsi/).
 
 La posture de sécurité d'ensemble et le résultat de l'audit interne : [Sécurité](/docs/decouvrir/securite/).
 

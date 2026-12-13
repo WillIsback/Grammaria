@@ -1,0 +1,176 @@
+---
+title: "Déploiement pour les DSI"
+description: "Déployer Grammaria sur un parc Windows avec le .msi, imposer des réglages par stratégie, gérer les mises à jour et savoir ce qui reste sur le poste."
+---
+
+Cette page s'adresse aux services informatiques qui installent Grammaria sur plusieurs postes. Elle couvre le paquet `.msi`, les stratégies de groupe et les données laissées sur le poste. Pour un seul ordinateur, voir [Application de bureau](/docs/demarrer/application-bureau/). Pour décider s'il faut l'autoriser, voir [Bêta : pour une DSI](/docs/decouvrir/beta/#pour-une-dsi).
+
+## Prérequis et téléchargement
+
+- Windows 10 ou 11, 64 bits. Le `.msi` s'installe **pour toute la machine**, dans `C:\Program Files\Grammaria`, et demande les droits d'administrateur.
+- Linux : paquet `.deb` ou AppImage, avec les stratégies décrites plus bas.
+
+Chaque [release](https://github.com/WillIsback/Grammaria/releases) publie, pour les DSI :
+
+| Fichier | Rôle |
+|---|---|
+| `Grammaria_x.y.z_x64_fr-FR.msi` | Le paquet à déployer, signé (Authenticode). |
+| `SHA256SUMS-windows` | Les sommes SHA-256 des paquets Windows (`SHA256SUMS-linux` pour Linux). |
+| `grammaria.admx`, `grammaria.adml` | Les modèles d'administration des stratégies. |
+| `grammaria.cdx.json` | L'inventaire des composants (SBOM CycloneDX). |
+
+Vérifiez la somme, la signature et la provenance du paquet avant de le déployer. La provenance est une attestation signée (Sigstore) qui relie le fichier au workflow de release du dépôt.
+
+```powershell
+Get-FileHash .\Grammaria_0.11.0_x64_fr-FR.msi -Algorithm SHA256
+Select-String -Path .\SHA256SUMS-windows -Pattern "Grammaria_0.11.0_x64_fr-FR.msi"
+Get-AuthenticodeSignature .\Grammaria_0.11.0_x64_fr-FR.msi
+gh attestation verify .\Grammaria_0.11.0_x64_fr-FR.msi -R WillIsback/Grammaria
+```
+
+Les deux sommes doivent être identiques. La dernière commande demande l'outil [GitHub CLI](https://cli.github.com/).
+
+## Installer par GPO, SCCM ou Intune
+
+Les trois outils lancent la même commande silencieuse :
+
+```powershell
+msiexec /i "Grammaria_0.11.0_x64_fr-FR.msi" /qn /norestart AUTOSTART=1 NOUPDATE=1 /l*v "%TEMP%\grammaria-msi.log"
+```
+
+| Propriété | Valeurs | Effet |
+|---|---|---|
+| `AUTOSTART` | `0` ou `1` | Écrit la stratégie `DemarrageSession` : Grammaria démarre (`1`) ou ne démarre jamais (`0`) avec la session. Absente : l'utilisateur choisit. |
+| `NOUPDATE` | `1` | Écrit la stratégie `MisesAJour` à `0` : Grammaria ne cherche plus de nouvelle version. |
+
+- **GPO** : la distribution de logiciels n'accepte pas de propriétés sur la ligne de commande. Passez par un script de démarrage de l'ordinateur avec la commande ci-dessus, ou posez les stratégies par GPO (voir plus bas).
+- **SCCM** (Configuration Manager) : créez une application de type Windows Installer, puis remplacez la commande d'installation par celle ci-dessus. Le code de sortie `3010` signifie « redémarrage requis » : c'est un succès.
+- **Intune** : ajoutez une application « Line-of-business » avec le `.msi`, et saisissez `AUTOSTART=1 NOUPDATE=1` dans les arguments de ligne de commande.
+
+:::caution[Les propriétés ne sont pas mémorisées]
+Une nouvelle version remplace l'ancienne, et retire les valeurs que l'ancienne avait écrites. Repassez `AUTOSTART` et `NOUPDATE` à **chaque mise à jour**, ou posez plutôt les stratégies par GPO : elles ne dépendent pas du paquet.
+:::
+
+Si un utilisateur a déjà installé Grammaria pour lui seul (installeur `-setup.exe`), indiquez le dossier d'installation de la machine :
+
+```powershell
+msiexec /i "Grammaria_0.11.0_x64_fr-FR.msi" /qn INSTALLDIR="C:\Program Files\Grammaria"
+```
+
+## Imposer des réglages par stratégie
+
+Grammaria lit ses stratégies **une seule fois, au démarrage**. Relancez l'application après un changement. Un réglage imposé apparaît grisé dans les Paramètres, avec la mention « Défini par votre organisation ». Sans stratégie, rien ne change.
+
+Sous Windows, les valeurs sont dans `HKLM\Software\Policies\Grammaria`, puis dans la même clé sous `HKCU`. **La valeur de la machine l'emporte sur celle de l'utilisateur, qui l'emporte sur le réglage local.** Une valeur d'un mauvais type ou hors domaine est ignorée, et son nom est noté dans le journal technique.
+
+| Clé | Type (registre · JSON) | Valeurs | Effet |
+|---|---|---|---|
+| `ApplicationsAutorisees` | `REG_MULTI_SZ` (ou `REG_SZ` séparé par `;`) · tableau de chaînes | Noms d'exécutables en minuscules, sans `.exe` | Ces applications sont autorisées en plus de celles de l'utilisateur, ou à leur place si la liste est verrouillée. |
+| `ApplicationsVerrouillees` | `REG_DWORD` · nombre | `0` ou `1` | `1` : l'utilisateur ne peut ajouter aucune application. |
+| `MisesAJour` | `REG_DWORD` · nombre | `0` ou `1` | `0` : aucune recherche de mise à jour, donc aucune requête vers GitHub. |
+| `Beta` | `REG_DWORD` · nombre | `0` ou `1` | `0` : règles témoins coupées et export de la bêta refusé. `1` : participation imposée. |
+| `ModeAssistant` | `REG_DWORD` · nombre | `0` ou `1` | `0` : Grammaria n'appelle aucun modèle de langage. |
+| `ModeleLLMUrl` | `REG_SZ` · chaîne | Adresse `http` ou `https` | Point d'accès compatible OpenAI imposé ; l'utilisateur ne peut plus choisir le serveur. |
+| `ModeleLLMNom` | `REG_SZ` · chaîne | Nom non vide | Modèle imposé à chaque requête. |
+| `DemarrageSession` | `REG_DWORD` · nombre | `0` ou `1` | `1` : démarrage en arrière-plan à l'ouverture de la session. `0` : jamais. |
+
+Exemple, dans une invite de commandes en administrateur :
+
+```powershell
+reg add "HKLM\Software\Policies\Grammaria" /v ApplicationsAutorisees /t REG_MULTI_SZ /d "firefox\0thunderbird" /f
+reg add "HKLM\Software\Policies\Grammaria" /v ApplicationsVerrouillees /t REG_DWORD /d 1 /f
+reg add "HKLM\Software\Policies\Grammaria" /v ModeleLLMUrl /t REG_SZ /d "https://llm.interne.exemple" /f
+reg add "HKLM\Software\Policies\Grammaria" /v ModeleLLMNom /t REG_SZ /d "mistral-small" /f
+reg query "HKLM\Software\Policies\Grammaria"
+```
+
+**La clé API n'est jamais une stratégie.** Avec un modèle imposé, Grammaria envoie la clé que l'utilisateur a saisie si elle a été enregistrée pour la même adresse. Sinon, il lit la variable d'environnement `GRAMMARIA_LLM_API_KEY` de l'utilisateur.
+
+### Modèles d'administration (ADMX)
+
+Copiez `grammaria.admx` dans le magasin central du domaine, et `grammaria.adml` dans son sous-dossier `fr-FR` :
+
+```powershell
+Copy-Item .\grammaria.admx "\\exemple.local\SYSVOL\exemple.local\Policies\PolicyDefinitions\"
+Copy-Item .\grammaria.adml "\\exemple.local\SYSVOL\exemple.local\Policies\PolicyDefinitions\fr-FR\"
+```
+
+Sur un poste isolé, le magasin est `C:\Windows\PolicyDefinitions`. Les stratégies apparaissent ensuite dans l'éditeur de stratégie de groupe, sous **Modèles d'administration → Grammaria**, côté ordinateur et côté utilisateur.
+
+### Linux
+
+Les mêmes noms se lisent dans `/etc/grammaria/policies.json`. Les booléens s'écrivent `0` ou `1`, la liste est un tableau de chaînes :
+
+```json
+{
+  "ApplicationsAutorisees": ["firefox", "thunderbird"],
+  "ApplicationsVerrouillees": 1,
+  "MisesAJour": 0,
+  "ModeleLLMUrl": "https://llm.interne.exemple",
+  "ModeleLLMNom": "mistral-small"
+}
+```
+
+Un fichier illisible est ignoré en entier, avec une ligne dans le journal technique.
+
+## Extensions de navigateur
+
+Le `.msi` enregistre l'hôte de messagerie native `fr.willisback.grammaria` pour toute la machine. Il écrit les clés `NativeMessagingHosts` de Firefox (`HKLM\SOFTWARE\Mozilla`), Chrome (`HKLM\SOFTWARE\Google\Chrome`) et Edge (`HKLM\SOFTWARE\Microsoft\Edge`). Les manifestes sont dans `C:\Program Files\Grammaria\natif\`.
+
+Pour imposer l'extension Firefox, utilisez la stratégie `ExtensionSettings`, dans `C:\Program Files\Mozilla Firefox\distribution\policies.json` ou par les modèles ADMX de Mozilla. L'identifiant de l'extension est `grammaria@willisback.fr` :
+
+```json
+{
+  "policies": {
+    "ExtensionSettings": {
+      "grammaria@willisback.fr": {
+        "installation_mode": "force_installed",
+        "install_url": "ADRESSE_DU_PAQUET_XPI"
+      }
+    }
+  }
+}
+```
+
+Pour Chrome et Edge, utilisez la stratégie `ExtensionInstallForcelist`. Chaque entrée a la forme `identifiant;adresse_de_mise_à_jour` :
+
+```powershell
+reg add "HKLM\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist" /v 1 /t REG_SZ /d "IDENTIFIANT;https://clients2.google.com/service/update2/crx" /f
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Edge\ExtensionInstallForcelist" /v 1 /t REG_SZ /d "IDENTIFIANT;https://edge.microsoft.com/extensionwebstorequery" /f
+```
+
+L'identifiant Chromium et les adresses de publication des extensions seront donnés ici à leur publication, avec l'extension de navigateur ([#163](https://github.com/WillIsback/Grammaria/issues/163)) et l'extension Thunderbird ([#164](https://github.com/WillIsback/Grammaria/issues/164)). Thunderbird accepte la même stratégie `ExtensionSettings`, dans `C:\Program Files\Mozilla Thunderbird\distribution\policies.json`.
+
+## Mises à jour
+
+Deux façons de faire :
+
+- **Gérées par la DSI** (recommandé). Déployez chaque nouveau `.msi` avec la même commande, propriétés comprises. Il remplace la version installée. Avec `NOUPDATE=1` ou la stratégie `MisesAJour` à `0`, Grammaria ne contacte jamais GitHub.
+- **Intégrées**. Sans cette stratégie, une installation par `.msi` lit au démarrage le [fichier public](https://github.com/WillIsback/Grammaria/releases/latest/download/latest.json) qui annonce la dernière version. Elle signale la nouvelle version à l'utilisateur et renvoie vers la page de téléchargement. Elle ne s'installe jamais seule : seul l'installeur par utilisateur (`-setup.exe`) se met à jour de lui-même.
+
+## Données sur le poste
+
+| Donnée | Où |
+|---|---|
+| Réglages du modèle (`settings.json`), de l'intégration (`integration.json`), journal des fautes (`grammaria.db`) | `%APPDATA%\fr.willisback.grammaria\` · `~/.local/share/fr.willisback.grammaria/` |
+| Journal technique (`grammaria.log`) | `%LOCALAPPDATA%\fr.willisback.grammaria\logs\` · `~/.local/share/fr.willisback.grammaria/logs/` |
+| Réglages de correction (stockage de la page) | `%LOCALAPPDATA%\fr.willisback.grammaria\` |
+| Clé API du modèle | Gestionnaire d'identification, identifiant générique `cle-api-modele.fr.willisback.grammaria` ; trousseau du système sous Linux |
+| Export de la bêta, s'il est demandé | Dossier Téléchargements, `grammaria-beta-xxxxxxxx.json` |
+
+Ce qui n'est **jamais journalisé** : la clé API, les en-têtes d'authentification, le texte de l'utilisateur et le contenu des corrections. Le journal des fautes ne garde aucun texte, seulement des identifiants de notions, des dates et des compteurs (voir [Ce que contient le journal](/docs/utiliser/note-et-journal/#ce-que-contient-le-journal)).
+
+Ce qui est **envoyé** : le texte à corriger, au seul modèle de langage configuré ou imposé. Sans `MisesAJour` à `0`, s'y ajoute la lecture du fichier de version sur GitHub, sans donnée de l'utilisateur. Rien d'autre : ni télémétrie, ni serveur central, ni port ouvert sur le poste.
+
+## Désinstallation complète
+
+```powershell
+msiexec /x "Grammaria_0.11.0_x64_fr-FR.msi" /qn /norestart
+```
+
+Elle retire `C:\Program Files\Grammaria`, les clés de l'hôte natif et les stratégies écrites par `AUTOSTART` et `NOUPDATE`. Les stratégies posées par GPO ou par `reg add` restent : retirez-les par le même moyen. Les données de chaque utilisateur restent aussi. Pour les effacer, dans la session de l'utilisateur :
+
+```powershell
+Remove-Item -Recurse -Force "$env:APPDATA\fr.willisback.grammaria", "$env:LOCALAPPDATA\fr.willisback.grammaria"
+cmdkey /delete:cle-api-modele.fr.willisback.grammaria
+```

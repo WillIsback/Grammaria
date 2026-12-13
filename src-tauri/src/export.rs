@@ -101,8 +101,10 @@ pub fn enregistrer(dossier: &std::path::Path, contenu: &str) -> Result<PathBuf, 
 #[tauri::command]
 pub async fn export_beta_enregistrer(
     dossier: State<'_, DossierExport>,
+    strategies: State<'_, crate::strategies::Strategies>,
     contenu: String,
 ) -> Result<String, String> {
+    strategies.export_beta()?;
     let Some(dossier) = dossier.0.as_deref() else {
         return Err("Dossier Téléchargements introuvable sur cet ordinateur.".into());
     };

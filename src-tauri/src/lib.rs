@@ -29,6 +29,7 @@ mod llm;
 mod logs;
 mod natif;
 mod store;
+mod strategies;
 mod trousseau;
 mod update;
 
@@ -91,6 +92,7 @@ pub fn run() {
             correcteur::correcteur_prechauffer,
             correcteur::correcteur_controler,
             export::export_beta_enregistrer,
+            strategies::strategies_lire,
             integration::integration_reglages,
             integration::integration_enregistrer,
             integration::integration_applications,
@@ -105,6 +107,8 @@ pub fn run() {
             autotest::autotest_textes_journal,
         ])
         .setup(|app| {
+            // Réglages imposés (#101) : lus une fois, avant tout ce qui en dépend.
+            app.manage(strategies::Strategies::lire());
             app.manage(update::UpdateState::new(app));
             let autotest = autotest::Autotest::depuis_env();
             // Mêmes fichiers que l'ancienne version : les données sont reprises
@@ -162,7 +166,10 @@ pub fn run() {
                 );
             }
             app.manage(store);
-            app.manage(integration::Integration::new(&data_dir));
+            app.manage(integration::Integration::new(
+                &data_dir,
+                &app.state::<strategies::Strategies>(),
+            ));
             app.manage(llm::Llm::new()?);
             // Correcteur grammatical : données dans les ressources de l'application,
             // chargées à la première demande de la page (préchauffage).
@@ -348,7 +355,7 @@ mod tests {
             .collect();
         declared.sort_unstable();
         assert_eq!(declared, commandes_enregistrees());
-        assert_eq!(declared.len(), 28);
+        assert_eq!(declared.len(), 29);
     }
 
     fn json(text: &str) -> Value {
@@ -384,7 +391,7 @@ mod tests {
             .collect();
         attendues.sort_unstable();
         assert_eq!(permissions, attendues);
-        assert_eq!(permissions.len(), 25);
+        assert_eq!(permissions.len(), 26);
     }
 
     /// Une seule capability, déclarée explicitement : un fichier ajouté au

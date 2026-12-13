@@ -28,6 +28,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, S
 use crate::applications::{self, Application};
 use crate::logs;
 use crate::natif::{self, Motif, Reponse, Requete};
+use crate::strategies::Strategies;
 use bulle::{bulle_seulement, echap, terminer, HAUTEUR_BULLE, LARGEUR_BULLE};
 use capture::{capturer, Capture};
 
@@ -77,12 +78,14 @@ pub struct Integration {
 
 impl Integration {
     /// Un fichier absent ou illisible donne les valeurs par défaut (tout coupé).
-    pub fn new(dossier: &Path) -> Self {
+    /// Les réglages imposés par l'organisation (#101) s'appliquent par-dessus.
+    pub fn new(dossier: &Path, strategies: &Strategies) -> Self {
         let chemin = dossier.join(FICHIER);
-        let reglages = fs::read_to_string(&chemin)
+        let mut reglages = fs::read_to_string(&chemin)
             .ok()
             .and_then(|texte| serde_json::from_str(&texte).ok())
             .unwrap_or_default();
+        strategies.imposer_integration(&mut reglages);
         Self {
             chemin,
             reglages: Mutex::new(reglages),
@@ -259,11 +262,14 @@ pub fn integration_reglages(etat: State<'_, Integration>) -> Reglages {
 pub fn integration_enregistrer(
     app: AppHandle,
     etat: State<'_, Integration>,
-    reglages: Reglages,
+    strategies: State<'_, Strategies>,
+    mut reglages: Reglages,
 ) -> Result<Reglages, String> {
     if let Some(texte) = &reglages.raccourci {
         lire_raccourci(texte)?;
     }
+    strategies.ajout_application_autorise(&etat.reglages().applications, &reglages.applications)?;
+    strategies.imposer_integration(&mut reglages);
     etat.enregistrer(&reglages)
         .inspect_err(|erreur| logs::echec_commande("integration_enregistrer", erreur))?;
     appliquer(&app, &reglages)?;
@@ -373,12 +379,12 @@ mod tests {
     fn tout_est_coupe_par_defaut_et_un_fichier_abime_est_ignore() {
         let dossier = tempfile::tempdir().unwrap();
         assert_eq!(
-            Integration::new(dossier.path()).reglages(),
+            Integration::new(dossier.path(), &Strategies::default()).reglages(),
             Reglages::default()
         );
         fs::write(dossier.path().join(FICHIER), "{ abîmé").unwrap();
         assert_eq!(
-            Integration::new(dossier.path()).reglages(),
+            Integration::new(dossier.path(), &Strategies::default()).reglages(),
             Reglages::default()
         );
     }
@@ -392,10 +398,13 @@ mod tests {
             applications: vec!["firefox".into()],
             raccourci: Some("Ctrl+Shift+Space".into()),
         };
-        Integration::new(dossier.path())
+        Integration::new(dossier.path(), &Strategies::default())
             .enregistrer(&reglages)
             .unwrap();
-        assert_eq!(Integration::new(dossier.path()).reglages(), reglages);
+        assert_eq!(
+            Integration::new(dossier.path(), &Strategies::default()).reglages(),
+            reglages
+        );
         let texte = fs::read_to_string(dossier.path().join(FICHIER)).unwrap();
         assert!(texte.contains("\"arrierePlan\": true"), "{texte}");
     }

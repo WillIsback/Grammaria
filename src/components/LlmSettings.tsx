@@ -5,6 +5,7 @@ import {
   type ServerSettings,
   type SettingsInput,
 } from "../services/settings";
+import { Impose, useStrategies } from "./Impose";
 import { sectionTitle } from "./Sidebar";
 
 interface Props {
@@ -57,6 +58,7 @@ export function LlmSettings({ settings, onSaved }: Props) {
   const [apiKey, setApiKey] = useState("");
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const { modeleLlmUrl } = useStrategies();
   const stockageCle = settings.hasApiKey ? STOCKAGE_CLE[settings.apiKeyStorage ?? "aucune"] : null;
 
   const save = async (update: SettingsInput, ok: string) => {
@@ -131,6 +133,7 @@ export function LlmSettings({ settings, onSaved }: Props) {
               </dd>
             </dl>
           )}
+          {modeleLlmUrl && <Impose quoi="Adresse" />}
           {settings.configured && enClair(settings.llmTarget) && (
             <p className="mb-3 text-[11px] leading-snug text-amber-700 dark:text-amber-400">
               Connexion non chiffrée (http) : vos textes passent en clair sur le réseau.
@@ -152,6 +155,7 @@ export function LlmSettings({ settings, onSaved }: Props) {
             type="url"
             required
             value={target}
+            disabled={!!modeleLlmUrl}
             onChange={(e) => setTarget(e.target.value)}
             placeholder="http://localhost:11434"
             className={input}
