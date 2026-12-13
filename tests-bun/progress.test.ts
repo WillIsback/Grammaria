@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Progression } from "../src/analysis/progression/calcul.ts";
 import { analyze } from "../src/analysis/analyze.ts";
+import { activerTemoins } from "../src/analysis/regles/temoins.ts";
 import type { LTMatch } from "../src/types.ts";
 import { lancerServeur, type ServeurDeTest } from "./serveur.ts";
 import { DAY, ouvrirJournal, FAUTE_ON as TEXTE_FAUTE_ON } from "./helpers.ts";
@@ -50,6 +51,19 @@ describe("Journal.progress", () => {
     expect(p).not.toHaveProperty("trapWords");
     expect(JSON.stringify(p)).not.toContain("apareil");
     await journal.close();
+  });
+
+  it("effet par notion (#113) : présent seulement quand les témoins sont actifs", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    await journal.record(FAUTE_ON(), Date.now() - DAY);
+    expect((await journal.progress()).effet).toBeNull();
+    activerTemoins(true);
+    try {
+      expect((await journal.progress()).effet).toMatchObject({ enAttente: { regles: 0 } });
+    } finally {
+      activerTemoins(false);
+      await journal.close();
+    }
   });
 });
 

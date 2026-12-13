@@ -4,8 +4,7 @@
  * Choix de conception : la notation met l'accent sur la progression, pas sur
  * le constat d'échec. On ne montre donc une tendance que lorsqu'elle est
  * favorable : le taux de fautes de la règle a baissé depuis sa première
- * intervention, sur un volume suffisant (mêmes critères que « Ce que changent
- * les astuces », `mesure.ts`). Quand une règle ne progresse pas, rien ne
+ * intervention, sur un volume suffisant (critères de `mesure.ts`). Quand une règle ne progresse pas, rien ne
  * s'affiche ici : l'astuce et le choix à deux formes font déjà le travail.
  *
  * Logique pure : un titre de règle et des chiffres, jamais un mot du texte.

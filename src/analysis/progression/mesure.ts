@@ -101,10 +101,6 @@ export interface MesureRegle {
   depuis: Periode;
   /** Vrai quand les deux périodes atteignent le volume minimal : les taux sont alors comparables. */
   suffisant: boolean;
-  /** Période « avant » trop courte : elle ne s'allongera plus. */
-  avantTropCourt: boolean;
-  /** Textes qu'il faudrait encore écrire pour que « depuis » soit suffisant (0 si c'est le cas). */
-  textesManquants: number;
   /** Évolution relative du taux, en % (négatif : baisse) ; null si non suffisant. */
   evolution: number | null;
   astuces: number;
@@ -129,10 +125,6 @@ export interface SyntheseGroupe {
 export interface Mesure {
   /** Unité des taux, en mots (1 000). */
   motsParTaux: number;
-  minimum: {
-    avant: { textes: number; mots: number };
-    depuis: { textes: number; mots: number };
-  };
   /** Premier texte corrigé ; null si le journal est vide. */
   premierTexte: number | null;
   suivies: MesureRegle[];
@@ -187,8 +179,6 @@ export function calculerMesure(entree: EntreeMesure, seuils: Seuils = SEUILS): M
   // Mots cumulés : motsCumules[i] = mots des i premiers textes.
   const motsCumules = [0];
   for (const t of textes) motsCumules.push(motsCumules[motsCumules.length - 1] + t.words);
-  const motsMoyens =
-    textes.length > 0 ? motsCumules[motsCumules.length - 1] / textes.length : MESURE.motsParTaux;
 
   /** Textes de l'intervalle [debut, fin] (bornes en positions de `textes`). */
   const volumeTextes = (i: number, j: number) => ({
@@ -272,14 +262,11 @@ export function calculerMesure(entree: EntreeMesure, seuils: Seuils = SEUILS): M
       fautes: dates.length - fautesAvant,
       taux: taux(dates.length - fautesAvant, depuisVolume.mots),
     };
-    const avantTropCourt =
-      avant.textes < MESURE.avantMinimumTextes || avant.mots < MESURE.avantMinimumMots;
-    const textesManquants = Math.max(
-      0,
-      MESURE.depuisMinimumTextes - depuis.textes,
-      Math.ceil((MESURE.depuisMinimumMots - depuis.mots) / Math.max(1, motsMoyens)),
-    );
-    const suffisant = !avantTropCourt && textesManquants === 0;
+    const suffisant =
+      avant.textes >= MESURE.avantMinimumTextes &&
+      avant.mots >= MESURE.avantMinimumMots &&
+      depuis.textes >= MESURE.depuisMinimumTextes &&
+      depuis.mots >= MESURE.depuisMinimumMots;
     const h = historiques.get(ruleKey);
     return {
       ruleKey,
@@ -294,8 +281,6 @@ export function calculerMesure(entree: EntreeMesure, seuils: Seuils = SEUILS): M
       avant,
       depuis,
       suffisant,
-      avantTropCourt,
-      textesManquants,
       evolution: suffisant ? evolution(avant, depuis) : null,
       astuces: h?.astuces ?? 0,
       choix: h?.choix ?? 0,
@@ -343,10 +328,6 @@ export function calculerMesure(entree: EntreeMesure, seuils: Seuils = SEUILS): M
 
   return {
     motsParTaux: MESURE.motsParTaux,
-    minimum: {
-      avant: { textes: MESURE.avantMinimumTextes, mots: MESURE.avantMinimumMots },
-      depuis: { textes: MESURE.depuisMinimumTextes, mots: MESURE.depuisMinimumMots },
-    },
     premierTexte: textes.length > 0 ? textes[0].at : null,
     suivies,
     comparaison,

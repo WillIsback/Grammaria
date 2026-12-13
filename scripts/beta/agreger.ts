@@ -26,6 +26,7 @@ import {
   validerTexteExport,
 } from "../../src/analysis/progression/export.ts";
 import { arrondi } from "../../src/analysis/nombres.ts";
+import { type BilanEffet, bilan } from "../../src/analysis/progression/effet.ts";
 
 export interface FichierLu {
   nom: string;
@@ -84,17 +85,11 @@ export interface Agregat {
   } | null;
 }
 
-interface GroupeTemoins {
-  regles: number;
-  avant: number | null;
-  fenetre: number | null;
-  evolution: number | null;
-}
-
 export interface ComparaisonTemoins {
   participants: number;
-  travaillees: GroupeTemoins;
-  differees: GroupeTemoins;
+  /** Taux « avant » et « depuis » : avant le signalement, puis pendant l'attente. */
+  travaillees: BilanEffet;
+  differees: BilanEffet;
   /** Évolution des travaillées moins celle des différées, en points ; négatif : l'intervention aide. */
   ecart: number | null;
   /** Fourchette à 95 % de l'écart (rééchantillonnage des participants) ; null si moins de 2. */
@@ -102,23 +97,11 @@ export interface ComparaisonTemoins {
 }
 
 const PAR_MOTS = 1000;
-const taux = (fautes: number, mots: number) => (mots > 0 ? (fautes / mots) * PAR_MOTS : null);
 
-function evolution(fa: number, ma: number, fd: number, md: number): number | null {
-  if (ma <= 0 || md <= 0 || fa <= 0) return null;
-  const a = fa / ma;
-  return Math.round(((fd / md - a) / a) * 100);
-}
-
+/** Taux d'un participant (sa synthèse) ; null si aucune règle n'a assez de textes. */
 function tauxGroupe(s: SyntheseExport): Taux {
-  const mesurable = s.reglesSuffisantes > 0;
-  return {
-    avant: mesurable ? taux(s.avant.fautes, s.avant.mots) : null,
-    depuis: mesurable ? taux(s.depuis.fautes, s.depuis.mots) : null,
-    evolution: mesurable
-      ? evolution(s.avant.fautes, s.avant.mots, s.depuis.fautes, s.depuis.mots)
-      : null,
-  };
+  const { avant, depuis, evolution } = bilan(s.reglesSuffisantes > 0 ? [s] : []);
+  return { avant, depuis, evolution };
 }
 
 function mediane(valeurs: number[]): number | null {
@@ -129,27 +112,13 @@ function mediane(valeurs: number[]): number | null {
 }
 
 /** Somme d'un groupe de témoins sur des participants (une liste de règles chacun). */
-function groupeTemoins(parts: readonly TemoinExport[][], tirage: TemoinExport["tirage"]) {
-  let fa = 0;
-  let ma = 0;
-  let ff = 0;
-  let mf = 0;
-  let regles = 0;
-  for (const t of parts.flat()) {
-    if (t.tirage !== tirage) continue;
-    regles++;
-    fa += t.avant.fautes;
-    ma += t.avant.mots;
-    ff += t.fenetre.fautes;
-    mf += t.fenetre.mots;
-  }
-  return {
-    regles,
-    avant: taux(fa, ma),
-    fenetre: taux(ff, mf),
-    evolution: evolution(fa, ma, ff, mf),
-  };
-}
+const groupeTemoins = (parts: readonly TemoinExport[][], tirage: TemoinExport["tirage"]) =>
+  bilan(
+    parts
+      .flat()
+      .filter((t) => t.tirage === tirage)
+      .map((t) => ({ avant: t.avant, depuis: t.fenetre })),
+  );
 
 const ecartDe = (parts: readonly TemoinExport[][]) => {
   const t = groupeTemoins(parts, "travaillee").evolution;
@@ -250,26 +219,11 @@ export function agreger(fichiers: readonly FichierLu[]): Agregat {
 
   /** Somme des fautes sur somme des mots, tous participants mesurés confondus. */
   const sommeGroupe = (groupe: "suivies" | "comparaison") => {
-    let fa = 0;
-    let ma = 0;
-    let fd = 0;
-    let md = 0;
-    let n = 0;
-    for (const { exp } of retenus) {
-      const s = exp.synthese[groupe];
-      if (s.reglesSuffisantes === 0) continue;
-      n++;
-      fa += s.avant.fautes;
-      ma += s.avant.mots;
-      fd += s.depuis.fautes;
-      md += s.depuis.mots;
-    }
-    return {
-      participants: n,
-      avant: taux(fa, ma),
-      depuis: taux(fd, md),
-      evolution: evolution(fa, ma, fd, md),
-    };
+    const mesures = retenus
+      .map(({ exp }) => exp.synthese[groupe])
+      .filter((s) => s.reglesSuffisantes > 0);
+    const { avant, depuis, evolution } = bilan(mesures);
+    return { participants: mesures.length, avant, depuis, evolution };
   };
   const evolutions = participants
     .map((p) => p.suivies.evolution)

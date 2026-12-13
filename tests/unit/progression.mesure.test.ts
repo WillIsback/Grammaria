@@ -7,7 +7,6 @@ import {
   synthese,
   taux,
 } from "../../src/analysis/progression/mesure";
-import { MESURE } from "../../src/analysis/progression/reglages";
 
 const JOUR = 24 * 60 * 60 * 1000;
 /** Un instant quelconque, pas un minuit : le calcul ne dépend d'aucun calendrier. */
@@ -75,8 +74,6 @@ describe("calculerMesure — règles suivies", () => {
       avant: { textes: 5, mots: 750, fautes: 3, taux: 4 },
       depuis: { textes: 25, mots: 3750, fautes: 2, taux: 0.5 },
       suffisant: true,
-      avantTropCourt: false,
-      textesManquants: 0,
       evolution: -87,
       astuces: 2,
     });
@@ -139,8 +136,6 @@ describe("calculerMesure — règles suivies", () => {
     expect(r.depuis).toEqual({ textes: 0, mots: 0, fautes: 0, taux: null });
     expect(r.suffisant).toBe(false);
     expect(r.evolution).toBeNull();
-    // 5 textes au minimum, mais 1 000 mots à 150 mots par texte : 7 textes.
-    expect(r.textesManquants).toBe(Math.ceil(MESURE.depuisMinimumMots / 150));
     expect(m.synthese.suivies).toMatchObject({ regles: 1, reglesSuffisantes: 0, evolution: null });
   });
 
@@ -155,9 +150,7 @@ describe("calculerMesure — règles suivies", () => {
       }),
     );
     expect(m.suivies[0]).toMatchObject({
-      avantTropCourt: true,
       suffisant: false,
-      textesManquants: 0,
       avant: { textes: 1, fautes: 3 },
     });
   });

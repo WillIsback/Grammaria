@@ -12,8 +12,6 @@ function regle(extra: Partial<MesureRegle> & { ruleKey: string }): MesureRegle {
     avant: { textes: 4, mots: 600, fautes: 3, taux: 5 },
     depuis: { textes: 8, mots: 1500, fautes: 3, taux: 2 },
     suffisant: true,
-    avantTropCourt: false,
-    textesManquants: 0,
     evolution: -60,
     astuces: 1,
     choix: 0,

@@ -83,7 +83,7 @@ const sansDonnees: EntreeMesure = { texts: [], faults: [], events: [], states: [
 const avecMesure = (
   p: ReturnType<typeof calculerProgression>,
   entree: EntreeMesure = sansDonnees,
-): Progression => ({ ...p, mesure: calculerMesure(entree) });
+): Progression => ({ ...p, mesure: calculerMesure(entree), effet: null });
 const vide = () => avecMesure(calculerProgression({ texts: [], faults: [], rules: [] }, NOW));
 
 /**
@@ -135,8 +135,8 @@ describe("ProgressionScreen", () => {
     // Graphiques : titre et description, valeurs en tableau.
     const graphique = screen.getByRole("img", { name: /Note moyenne sur 20, par semaine/ });
     expect(graphique.querySelector("desc")?.textContent).toMatch(/semaines avec des textes/);
-    // Deux tableaux des graphiques, un tableau « avant / depuis ».
-    expect(screen.getAllByRole("table")).toHaveLength(3);
+    // Les deux tableaux des graphiques.
+    expect(screen.getAllByRole("table")).toHaveLength(2);
 
     const regles = screen.getByRole("region", { name: "Vos règles" });
     expect(within(regles).getByText("on / ont")).toBeTruthy();
@@ -253,53 +253,45 @@ describe("ProgressionScreen — ce que changent les astuces (#33) et export (#34
       now: NOW,
     });
 
-  it("phrases simples, tableau avec en-têtes, comparaison et limites", async () => {
+  it("choix du bouton Copier et règles acquises, sans tableau par faute", async () => {
     servirAvecExport(rempli(), exportExemple());
     render(<ProgressionScreen onClose={vi.fn()} />);
     const section = await screen.findByRole("region", { name: "Ce que changent les astuces" });
-    expect(
-      within(section).getByText(
-        "Fautes qui ont reçu une astuce (1 règle mesurée) : 5 fautes pour 1 000 mots avant la première astuce, 0,7 depuis (87 % de moins).",
-      ),
-    ).toBeTruthy();
-    expect(
-      within(section).getByText(
-        /Pour comparer, les fautes de frappe, qui ne reçoivent jamais d'astuce : 5,6 fautes pour 1 000 mots avant d'avoir atteint le même seuil, 0,9 depuis \(83 % de moins\)/,
-      ),
-    ).toBeTruthy();
-
-    const tableau = within(section).getByRole("table");
-    const entetes = within(tableau.querySelector("thead")!)
-      .getAllByRole("columnheader")
-      .map((th) => th.textContent);
-    expect(entetes).toEqual(["Faute", "Avant la première astuce", "Depuis", "Évolution"]);
-    const ligne = (nom: string) =>
-      within(tableau)
-        .getByRole("rowheader", { name: new RegExp(nom) })
-        .closest("tr")!
-        .textContent!.replace(/\s+/g, " ");
-    expect(ligne("on / ont")).toContain("5 pour 1 000 mots");
-    expect(ligne("on / ont")).toContain("3 fautes sur 600 mots (5 textes)");
-    expect(ligne("on / ont")).toContain("87 % de moins");
-    expect(ligne("a / à")).toContain("pas encore assez de textes depuis l'astuce (il en manque 6)");
-    expect(ligne("Fautes de frappe")).toContain("jamais d'astuce");
-
     expect(within(section).getByText("1 bonne réponse sur 1 (100 %)")).toBeTruthy();
-    const limites = within(section).getByRole("complementary", { name: "Limites de la mesure" });
-    expect(limites.textContent).toMatch(/Ce n'est pas une preuve/);
-    expect(limites.textContent).toMatch(/pas de tirage au sort/);
+    expect(within(section).queryByRole("table")).toBeNull();
   });
 
-  it("sans astuce affichée : explique quand la mesure commencera", async () => {
-    const texts = [{ at: jour(0), words: 40, faults: 1 }];
+  it("effet par notion (#113) : une ligne par notion, face aux notions en attente", async () => {
     servirAvecExport(
-      avecMesure(calculerProgression({ texts, faults: [], rules: [] }, NOW)),
+      {
+        ...rempli(),
+        effet: {
+          notions: [
+            { ruleKey: "PAIRE:on/ont", label: "on / ont", evolution: -60 },
+            { ruleKey: "PAIRE:a/à", label: "a / à", evolution: null },
+          ],
+          enAttente: { regles: 2, avant: 5, depuis: 4.5, evolution: -10 },
+        },
+      },
       exportExemple(),
     );
     render(<ProgressionScreen onClose={vi.fn()} />);
-    const section = await screen.findByRole("region", { name: "Ce que changent les astuces" });
-    expect(within(section).getByText(/Aucune astuce n'a encore été affichée/)).toBeTruthy();
-    expect(within(section).queryByRole("table")).toBeNull();
+    const section = await screen.findByRole("region", { name: "Effet par notion" });
+    const lignes = within(section)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+    expect(lignes).toEqual([
+      "on / ont−60 % depuis l'astuce, contre −10 % pour les notions en attente",
+      "a / àEncore un peu de texte pour mesurer",
+    ]);
+    expect(section.textContent).not.toMatch(/\bIC\b|\bp\b|bootstrap|fourchette|intervalle/i);
+  });
+
+  it("témoins coupés : pas de section « Effet par notion »", async () => {
+    servirAvecExport(rempli(), exportExemple());
+    render(<ProgressionScreen onClose={vi.fn()} />);
+    await screen.findByRole("region", { name: "Ce que changent les astuces" });
+    expect(screen.queryByRole("region", { name: "Effet par notion" })).toBeNull();
   });
 
   it("la fenêtre d'export montre le contenu exact, puis le télécharge (navigateur)", async () => {
