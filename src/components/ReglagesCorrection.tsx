@@ -5,6 +5,7 @@
 import { isDesktopApp } from "../services/appUpdate";
 import type { CorrectionSettings } from "../types";
 import { CHECK_PATH, Icon } from "./Icon";
+import { imposer, useStrategies } from "./Impose";
 
 interface Props {
   settings: CorrectionSettings;
@@ -88,6 +89,7 @@ export function ReglagesCorrections(props: Props) {
 /** Options d'apprentissage ; règles témoins et turbo : bureau seulement. */
 export function ReglagesApprentissage(props: Props) {
   const { settings } = props;
+  const { beta } = useStrategies();
   const cases: Case[] = [
     {
       key: "revisionQuestion",
@@ -98,14 +100,17 @@ export function ReglagesApprentissage(props: Props) {
   ];
   if (isDesktopApp())
     cases.push(
-      {
-        key: "temoins",
-        checked: settings.temoins !== false,
-        titre: "Règles témoins (bêta)",
-        aide:
-          "Une notion sur deux, tirée au sort, attend trois semaines avant d'être travaillée : " +
-          "la bêta compare les deux groupes. Décochez hors bêta.",
-      },
+      imposer(
+        {
+          key: "temoins",
+          checked: settings.temoins !== false,
+          titre: "Règles témoins (bêta)",
+          aide:
+            "Une notion sur deux, tirée au sort, attend trois semaines avant d'être travaillée : " +
+            "la bêta compare les deux groupes. Décochez hors bêta.",
+        },
+        beta,
+      ),
       {
         key: "turbo",
         checked: settings.turbo === true,

@@ -1,5 +1,6 @@
 import type { AppUpdate } from "../hooks/useAppUpdate";
 import { isBusy, messagePhase } from "../services/appUpdate";
+import { Impose, useStrategies } from "./Impose";
 import { sectionTitle } from "./Sidebar";
 
 interface Props {
@@ -23,6 +24,7 @@ export function UpdateSettings({ update }: Props) {
   const { status, check, install, openReleasePage } = update;
   const { mode, phase } = status;
   const working = isBusy(phase);
+  const { misesAJour } = useStrategies();
 
   return (
     <section aria-label="Mises à jour">
@@ -32,7 +34,9 @@ export function UpdateSettings({ update }: Props) {
         Version installée : <span className="font-semibold">{status.currentVersion}</span>
       </p>
 
-      {mode === "inactive" ? (
+      {misesAJour === false ? (
+        <Impose quoi="Recherche des mises à jour désactivée" />
+      ) : mode === "inactive" ? (
         <>
           <p className={`mt-3 ${note}`} role="status">
             Les mises à jour automatiques ne sont pas encore actives dans cette version. Pour

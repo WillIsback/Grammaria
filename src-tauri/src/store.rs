@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use crate::logs;
+use crate::strategies::Strategies;
 use crate::trousseau::Coffre;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -750,18 +751,40 @@ fn write_settings(path: &Path, settings: &LlmSettings) -> std::io::Result<()> {
 
 /// Réglages du modèle, sans la clé (seulement `hasApiKey` et `apiKeyStorage`).
 #[tauri::command]
-pub async fn settings_get(store: State<'_, Store>) -> Result<PublicSettings, String> {
-    Ok(store.settings())
+pub async fn settings_get(
+    store: State<'_, Store>,
+    strategies: State<'_, Strategies>,
+) -> Result<PublicSettings, String> {
+    Ok(imposer(&strategies, store.settings()))
+}
+
+/// Vue publique avec les stratégies (#101) : mode assistant coupé, rien à
+/// régler ; point d'accès et modèle imposés, affichés à la place des locaux.
+fn imposer(strategies: &Strategies, mut vue: PublicSettings) -> PublicSettings {
+    vue.editable = strategies.mode_assistant != Some(false);
+    if let Some(url) = &strategies.modele_llm_url {
+        (vue.configured, vue.llm_target) = (true, url.clone());
+    }
+    if let Some(nom) = &strategies.modele_llm_nom {
+        vue.llm_model_name = nom.clone();
+    }
+    vue
 }
 
 /// Enregistre les réglages ; erreur lisible (en français) si invalides.
 #[tauri::command]
 pub async fn settings_set(
     store: State<'_, Store>,
-    update: Value,
+    strategies: State<'_, Strategies>,
+    mut update: Value,
 ) -> Result<PublicSettings, String> {
+    // Point d'accès imposé : la clé saisie s'enregistre pour lui seul.
+    if let (Some(url), Some(champs)) = (&strategies.modele_llm_url, update.as_object_mut()) {
+        champs.insert("llmTarget".into(), url.clone().into());
+    }
     store
         .update_settings(&update)
+        .map(|vue| imposer(&strategies, vue))
         .inspect_err(|error| logs::echec_commande("settings_set", error))
 }
 
@@ -770,6 +793,27 @@ mod tests {
     use super::*;
     use crate::trousseau::memoire::Memoire;
     use serde_json::json;
+
+    /// Stratégies (#101) : aucune, vue inchangée ; point d'accès et modèle
+    /// imposés à la place des locaux ; mode assistant coupé, rien à régler.
+    #[test]
+    fn la_vue_publique_suit_les_strategies() {
+        let locale = public_view(false, &LlmSettings::default());
+        assert_eq!(imposer(&Strategies::default(), locale.clone()), locale);
+        let mut strategies = Strategies {
+            modele_llm_url: Some("https://llm.interne.fr".into()),
+            modele_llm_nom: Some("interne".into()),
+            ..Strategies::default()
+        };
+        let vue = imposer(&strategies, locale.clone());
+        assert!(vue.configured && vue.editable);
+        assert_eq!(
+            (vue.llm_target.as_str(), vue.llm_model_name.as_str()),
+            ("https://llm.interne.fr", "interne")
+        );
+        strategies.mode_assistant = Some(false);
+        assert!(!imposer(&strategies, locale).editable);
+    }
 
     struct Banc {
         dir: tempfile::TempDir,

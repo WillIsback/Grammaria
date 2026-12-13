@@ -212,7 +212,11 @@ impl UpdateState {
         Self(Mutex::new(Inner {
             status: Status::new(
                 app.package_info().version.to_string(),
-                mode_for(bundle_type(), pubkey),
+                // Stratégie MisesAJour=0 (#101) : aucune recherche.
+                match app.state::<crate::strategies::Strategies>().mises_a_jour {
+                    Some(false) => Mode::Inactive,
+                    _ => mode_for(bundle_type(), pubkey),
+                },
             ),
             pending: None,
         }))
