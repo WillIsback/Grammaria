@@ -399,3 +399,17 @@ describe("Limite de débit du serveur web (#124)", () => {
     }
   });
 });
+
+describe("Mode turbo du serveur (#123)", () => {
+  it("GRAMMARIA_TURBO_MINUTES : l'export de la bêta est refusé (409)", async () => {
+    const turbo = await lancerServeur({ env: { ...ENV_LLM, GRAMMARIA_TURBO_MINUTES: "1" } });
+    try {
+      await attendJson(await appel("/api/progress/export", undefined, turbo), 409, {
+        error: "Export indisponible en mode turbo.",
+      });
+      expect((await appel("/api/progress/export")).status).toBe(200);
+    } finally {
+      turbo.arreter();
+    }
+  });
+});

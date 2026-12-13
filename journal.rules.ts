@@ -9,7 +9,7 @@ import {
   type Intervention,
   type Reussite,
 } from "./src/analysis/regles/intervention.ts";
-import { JOUR_MS, SEUILS } from "./src/analysis/regles/seuils.ts";
+import { jourMs, SEUILS } from "./src/analysis/regles/seuils.ts";
 import { detecteEmplois, reglesEmployees } from "./src/analysis/regles/emplois.ts";
 import { choisirRevision, type QuestionRevision } from "./src/analysis/regles/revision.ts";
 import {
@@ -88,7 +88,7 @@ export interface InstantaneSuivi {
  */
 export function requetesSuivi(analysis: Analysis, now: number): Query[] {
   const cles = [...candidatsDuTexte(analysis).keys()];
-  const limite = now - SEUILS.acquisitionJoursSansFaute * JOUR_MS;
+  const limite = now - SEUILS.acquisitionJoursSansFaute * jourMs();
   const dansLeTexte = cles.length ? `rule_key IN (${placeholders(cles.length)}) OR ` : "";
   return [
     {
@@ -102,7 +102,7 @@ export function requetesSuivi(analysis: Analysis, now: number): Query[] {
            WHERE rule_key IN (${placeholders(cles.length)}) AND counted = 1 AND created_at > ?
            ORDER BY id`
         : "SELECT rule_key AS ruleKey, created_at AS at FROM faults WHERE 0",
-      params: cles.length ? [...cles, now - SEUILS.signalementFenetreJours * JOUR_MS] : [],
+      params: cles.length ? [...cles, now - SEUILS.signalementFenetreJours * jourMs()] : [],
     },
     {
       sql: `SELECT created_at AS at FROM texts

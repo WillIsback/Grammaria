@@ -84,3 +84,17 @@ export const REGLES_HORS_CYCLE: readonly string[] = [REGLE_ORTHOGRAPHE];
 export type Seuils = { readonly [K in keyof typeof SEUILS]: number };
 
 export const JOUR_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Mode turbo (#123), désactivé par défaut : un « jour » des seuils (signalement,
+ * sollicitation par jour, révision, acquisition) dure quelques minutes, pour la
+ * démonstration et les tests. Les bilans par période gardent des jours réels.
+ */
+let dureeJour = JOUR_MS;
+/** Active le turbo (`minutesParJour`) ou le coupe (`null`). */
+export function activerTurbo(minutesParJour: number | null): void {
+  dureeJour = minutesParJour && minutesParJour > 0 ? minutesParJour * 60_000 : JOUR_MS;
+}
+export const estTurbo = () => dureeJour !== JOUR_MS;
+/** Durée d'un « jour » des seuils, en ms. */
+export const jourMs = () => dureeJour;

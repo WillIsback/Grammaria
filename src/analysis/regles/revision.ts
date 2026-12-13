@@ -17,7 +17,7 @@
 import { ficheDe } from "../fiches";
 import { peutSolliciter, type RuleState } from "./cycle";
 import { deuxFormes, type InterventionChoix } from "./intervention";
-import { JOUR_MS, SEUILS, type Seuils } from "./seuils";
+import { jourMs, SEUILS, type Seuils } from "./seuils";
 
 /** Phrase à trou : `avant` + forme + `apres`. */
 export interface ExempleRevision {
@@ -202,7 +202,7 @@ export function choisirRevision(
     .filter((s) => (EXEMPLES_REVISION[s.ruleKey]?.length ?? 0) > 0 && ficheDe(s.ruleKey))
     .filter((s) => peutSolliciter(s, now, seuils))
     .filter(
-      (s) => now - reference(s) >= intervalleRevisionJours(justes(s.ruleKey), seuils) * JOUR_MS,
+      (s) => now - reference(s) >= intervalleRevisionJours(justes(s.ruleKey), seuils) * jourMs(),
     )
     .sort((a, b) => reference(a) - reference(b) || a.ruleKey.localeCompare(b.ruleKey));
   const regle = dues[0];

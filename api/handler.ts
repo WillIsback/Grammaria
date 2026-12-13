@@ -1,7 +1,7 @@
 import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import { analyze } from "../src/analysis/analyze.ts";
 import { compterEtats } from "../src/analysis/regles/cycle.ts";
-import { SEUILS } from "../src/analysis/regles/seuils.ts";
+import { estTurbo, SEUILS } from "../src/analysis/regles/seuils.ts";
 import { parsePeriodDays } from "../src/analysis/score.ts";
 import {
   classerErreurModele,
@@ -308,6 +308,10 @@ export function creerGestionnaire(
       // Export anonyme de la bêta (issue #34) : nombres et identifiants seulement,
       // validés avant de sortir. Rien n'est envoyé : l'interface en fait un fichier.
       if (path === "/api/progress/export" && req.method === "GET") {
+        // Mode turbo (#123) : ses dates ne mesurent rien, l'export est refusé.
+        if (estTurbo()) {
+          return json({ error: "Export indisponible en mode turbo." }, headers, 409);
+        }
         const plateforme = options.bureau ? "bureau" : "serveur";
         const application = (await options.versionApplication?.()) ?? "0.0.0";
         return json(await journal.exportBeta({ application, plateforme }), headers);

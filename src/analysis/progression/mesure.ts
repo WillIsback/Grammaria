@@ -38,7 +38,7 @@
 import { apres, arrondi } from "../nombres";
 import type { EtatCycle } from "../regles/cycle";
 import {
-  JOUR_MS,
+  jourMs,
   REGLE_ORTHOGRAPHE,
   REGLES_HORS_CYCLE,
   SEUILS,
@@ -170,7 +170,7 @@ export function evolution(
  * `signalementFenetreJours` jours (même règle que `cycle.ts`). Null sinon.
  */
 export function dateCritere(dates: readonly number[], seuils: Seuils = SEUILS): number | null {
-  const fenetre = seuils.signalementFenetreJours * JOUR_MS;
+  const fenetre = seuils.signalementFenetreJours * jourMs();
   for (let i = 0; i < dates.length; i++) {
     // Fautes de la fenêtre ]t − fenêtre, t], celles du même texte comprises.
     const fin = apres(dates, dates[i]);

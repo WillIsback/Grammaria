@@ -10,6 +10,7 @@ import { creerGestionnaire } from "./api/handler.ts";
 import type { FragmentModele, ModeleDeps } from "./api/deps.ts";
 import { config } from "./config.ts";
 import { GrammarChecker } from "./grammar.ts";
+import { activerTurbo } from "./src/analysis/regles/seuils.ts";
 import { avecEnTetesSecurite, cheminStatique } from "./statique.ts";
 import { Journal } from "./journal.ts";
 import { ouvrirPiloteBun } from "./journal.driver.bun.ts";
@@ -23,6 +24,8 @@ import { downstreamHeaders, upstreamHeaders } from "./src/utils/upstream.ts";
  * `api/handler.ts`, partagé avec l'application de bureau (qui ne lance pas ce
  * serveur : le gestionnaire y tourne dans la page).
  */
+
+activerTurbo(config.turboMinutes || null);
 
 const DIST_DIR = resolve(config.distDir || join(import.meta.dir, "dist"));
 

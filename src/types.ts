@@ -11,6 +11,8 @@ export interface CorrectionSettings {
    * Activé par défaut : seul `false` la coupe.
    */
   revisionQuestion?: boolean;
+  /** Mode turbo (#123), application de bureau : un « jour » des seuils dure une minute. */
+  turbo?: boolean;
 }
 
 export interface CorrectionStats {
