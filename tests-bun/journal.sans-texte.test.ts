@@ -7,6 +7,7 @@ import { Journal, SCHEMA_VERSION } from "../journal.ts";
 import { ouvrirPiloteBun } from "../journal.driver.bun.ts";
 import { analyze, regleDuMoteur } from "../src/analysis/analyze.ts";
 import { FICHES } from "../src/analysis/fiches.ts";
+import { libelleNotion } from "../src/analysis/notions.ts";
 import {
   estIdentifiantRegle,
   type ExportBeta,
@@ -141,7 +142,7 @@ describe("Journal — aucun texte de l'utilisateur enregistré (#32)", () => {
         `Hier, ${CORRECTION} a vu ${DANS_LA_PHRASE} dans le jardin.`,
       );
       // Le test n'est pas vide : la faute est bien reconnue et passe par l'analyse.
-      expect(frappe).toContain("FR_SPELLING_RULE");
+      expect(frappe).toContain("ORTHOGRAPHE");
       expect(frappe).toContain(MOT_FAUTIF);
       reponses.push(frappe);
 
@@ -171,7 +172,7 @@ describe("Journal — aucun texte de l'utilisateur enregistré (#32)", () => {
         "jai vu un boton pile poil devant la porte.",
         "j'ai vu un bouton pile-poil devant la porte.",
       );
-      expect(parMot).toContain("FR_SIMPLE_REPLACE_SIMPLE");
+      expect(parMot).toContain('"ruleKey":"ORTHOGRAPHE"');
       expect(parMot).not.toContain("FR_SIMPLE_REPLACE_SIMPLE_");
       expect(parMot).not.toContain("FR_COMPOUNDS_");
 
@@ -286,8 +287,8 @@ describe("Libellé des règles : une donnée fixe de la règle, jamais le texte"
 
     const c = await libelles("jai fini.", "FR_SIMPLE_REPLACE_SIMPLE_JAI");
     const d = await libelles("Un boton.", "FR_SIMPLE_REPLACE_SIMPLE_BOTON");
-    expect(c.label).toBe("Mot incorrect");
-    expect(d.label).toBe("Mot incorrect");
+    expect(c.label).toBe("Orthographe d'usage");
+    expect(d.label).toBe("Orthographe d'usage");
   });
 
   it("sur tout le corpus de référence : une description par règle, identifiants publics", async () => {
@@ -301,8 +302,8 @@ describe("Libellé des règles : une donnée fixe de la règle, jamais le texte"
       for (const m of matches) {
         detections++;
         const { ruleKey, label } = regleDuMoteur(m.rule);
-        // Clé : identifiant de règle en majuscules, sans mot du texte (règles par mot ramenées).
-        expect(ruleKey).toMatch(/^[A-Z0-9_]+$/);
+        // Clé : une notion de la table (#86), sans mot du texte (règles par mot ramenées).
+        expect(libelleNotion(ruleKey), ruleKey).not.toBeNull();
         const cle = `${m.rule.id}#${m.rule.subId ?? ""}`;
         parRegle.set(cle, (parRegle.get(cle) ?? new Set()).add(label));
       }
@@ -480,7 +481,8 @@ describe("Migration v2 → v3 : les textes sont effacés, l'historique reste", (
       faults: q(
         `SELECT id, text_id, created_at, category_name, counted,
                 CASE WHEN rule_key LIKE 'FR\\_SIMPLE\\_REPLACE\\_SIMPLE%' ESCAPE '\\'
-                     THEN 'FR_SIMPLE_REPLACE_SIMPLE' ELSE rule_key END AS regle
+                     OR rule_key = 'ORTHOGRAPHE'
+                     THEN 'ORTHOGRAPHE' ELSE rule_key END AS regle
          FROM faults ORDER BY id`,
       ),
       states: q("SELECT * FROM rule_states ORDER BY rule_key"),
@@ -511,16 +513,16 @@ describe("Migration v2 → v3 : les textes sont effacés, l'historique reste", (
       expect(apres.texts).toEqual(avant.texts);
       expect(apres.faults).toEqual(avant.faults);
       expect(apres.badges).toEqual(avant.badges);
-      // Règles « par mot » ramenées à leur règle d'origine, compteurs additionnés.
+      // Règles « par mot » ramenées à leur notion (v3 puis v4), compteurs additionnés.
       expect(apres.events).toEqual([
-        { rule_key: "FR_SIMPLE_REPLACE_SIMPLE", created_at: jour(20), type: "astuce" },
+        { rule_key: "ORTHOGRAPHE", created_at: jour(20), type: "astuce" },
         { rule_key: "ACCORD_SUJET_VERBE", created_at: jour(10), type: "astuce" },
       ]);
       expect(apres.states).toEqual([
         avant.states[0],
         {
           ...(avant.states[2] as object),
-          rule_key: "FR_SIMPLE_REPLACE_SIMPLE",
+          rule_key: "ORTHOGRAPHE",
           state: "signalee",
           state_since: jour(20),
           occurrences: 100,
@@ -533,12 +535,12 @@ describe("Migration v2 → v3 : les textes sont effacés, l'historique reste", (
       expect(regles.map((r) => [r.ruleKey, r.label])).toEqual([
         // Règle à fiche (issue #74) : le titre de la fiche.
         ["ACCORD_SUJET_VERBE", FICHES.ACCORD_SUJET_VERBE.titre],
-        ["FR_SIMPLE_REPLACE_SIMPLE", "Grammaire"],
+        ["ORTHOGRAPHE", "Orthographe d'usage"],
       ]);
       expect(progression.totals).toMatchObject({ texts: 100, words: 5000, faults: 200 });
       expect(resume.rules.map((r) => [r.ruleKey, r.count])).toEqual([
         ["ACCORD_SUJET_VERBE", 100],
-        ["FR_SIMPLE_REPLACE_SIMPLE", 100],
+        ["ORTHOGRAPHE", 100],
       ]);
       const consultations = JSON.stringify([progression, resume, regles]);
       expect(motsDans(consultations, SENTINELLES)).toEqual([]);
@@ -554,7 +556,7 @@ describe("Migration v2 → v3 : les textes sont effacés, l'historique reste", (
     });
   });
 
-  it("le libellé d'une faute nouvelle est la description fixe de la règle", async () => {
+  it("le libellé d'une faute nouvelle est celui de sa notion, jamais le texte", async () => {
     const journal = await Journal.ouvrir(ouvrirPiloteBun(":memory:"));
     const original = `Hier, ${MOT_FAUTIF} est venu.`;
     const match: LTMatch = {
@@ -567,13 +569,13 @@ describe("Migration v2 → v3 : les textes sont effacés, l'historique reste", (
         id: "REGLE_X",
         description: "Description fixe",
         issueType: "grammar",
-        category: { id: "GRAMMAR", name: "Grammaire" },
+        category: { id: "CAT_PLEONASMES", name: "Grammaire" },
       },
     };
     await journal.record(analyze(original, "Hier, Paul est venu.", [match]), jour(0) + DAY);
     const resume = await journal.summary(365, jour(2));
     expect(resume.rules).toEqual([
-      { ruleKey: "REGLE_X", categoryName: "Grammaire", label: "Description fixe", count: 1 },
+      { ruleKey: "PLEONASMES", categoryName: "Grammaire", label: "Pléonasmes", count: 1 },
     ]);
     await journal.close();
   });

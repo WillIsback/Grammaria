@@ -32,7 +32,7 @@ function journal(): EntreeMesure {
     faults: [
       ...[0, 2, 4, 15, 25].map((n) => f(n, "PAIRE:a/à")),
       ...[1, 3, 5].map((n) => f(n, "ACCORD_SUJET_VERBE", "GRAMMAR")),
-      ...[0, 1, 2, 10, 20].map((n) => f(n, "FR_SPELLING_RULE", "TYPOS")),
+      ...[0, 1, 2, 10, 20].map((n) => f(n, "ORTHOGRAPHE", "TYPOS")),
       // Règle d'identifiant non autorisé (interface modifiée) : jamais exportée.
       ...[1, 2, 3].map((n) => f(n, "regle avec du texte", "GRAMMAR")),
     ],
@@ -127,7 +127,7 @@ describe("construireExport", () => {
     expect(exp.regles.map((r) => [r.regle, r.groupe, r.etat])).toEqual([
       ["PAIRE:a/à", "suivie", "signalee"],
       ["ACCORD_SUJET_VERBE", "suivie", "acquise"],
-      ["FR_SPELLING_RULE", "comparaison", null],
+      ["ORTHOGRAPHE", "comparaison", null],
     ]);
     expect(exp.regles[0]).toEqual({
       regle: "PAIRE:a/à",

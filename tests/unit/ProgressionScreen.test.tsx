@@ -52,7 +52,7 @@ function rempli(): Progression {
     faults: [
       ...[-58, -52, -50, -30, -2].map((n) => f(n, "PAIRE:on/ont")),
       ...[-20, -10, -8, -6].map((n) => f(n, "PAIRE:a/à")),
-      ...[-46, -40, -38, -36, -20, -3].map((n) => f(n, "FR_SPELLING_RULE")),
+      ...[-46, -40, -38, -36, -20, -3].map((n) => f(n, "ORTHOGRAPHE")),
     ],
     events: [
       e(-50, "PAIRE:on/ont", "astuce"),
@@ -69,7 +69,7 @@ function rempli(): Progression {
         faults: [
           faute(jour(-1), "PAIRE:on/ont"),
           faute(jour(-2), "PAIRE:on/ont"),
-          faute(jour(-3), "FR_SPELLING_RULE"),
+          faute(jour(-3), "ORTHOGRAPHE"),
         ],
         rules,
       },

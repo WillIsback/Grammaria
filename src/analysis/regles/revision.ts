@@ -116,42 +116,38 @@ export const EXEMPLES_REVISION: Record<string, readonly ExempleRevision[]> = {
     ex("Je ", " savoir si la réunion est maintenue.", "voudrais", "voudrai"),
   ],
 
-  // Règles du moteur (issue #74). Chaque phrase est vérifiée par le moteur.
-  ACCORD_R_PERS_VERBE: [
-    ex("Je vous ", " le compte rendu demain.", "transmets", "transmet"),
-    ex("Ils ", " la réunion à jeudi.", "reportent", "reporte"),
-    ex("Tu ", " m'appeler après seize heures.", "peux", "peut"),
-  ],
-  D_N: [
-    ex("Nous avons reçu plusieurs ", " ce matin.", "réclamations", "réclamation"),
-    ex("Merci pour tous ces ", ".", "conseils", "conseil"),
-  ],
-  AGREEMENT_POSTPONED_ADJ: [
-    ex("Une mise à jour ", ".", "gratuite", "gratuit"),
-    ex("Les trois mois ", ".", "prochains", "prochain"),
-  ],
+  // Notions du moteur (issues #74 et #86). Chaque phrase est vérifiée par le moteur.
   ACCORD_SUJET_VERBE: [
     ex("Les chiffres du trimestre ", " meilleurs que prévu.", "sont", "est"),
     ex("Le directeur et son adjoint ", " absents lundi.", "seront", "sera"),
     ex("Les rues ", " calmes.", "étaient", "était"),
+    ex("Je vous ", " le compte rendu demain.", "transmets", "transmet"),
+    ex("Ils ", " la réunion à jeudi.", "reportent", "reporte"),
+    ex("Tu ", " m'appeler après seize heures.", "peux", "peut"),
   ],
-  QUE_AVOIR: [
+  GROUPE_NOMINAL: [
+    ex("Nous avons reçu plusieurs ", " ce matin.", "réclamations", "réclamation"),
+    ex("Merci pour tous ces ", ".", "conseils", "conseil"),
+    ex("Une mise à jour ", ".", "gratuite", "gratuit"),
+    ex("Les trois mois ", ".", "prochains", "prochain"),
+  ],
+  PARTICIPE_AVOIR: [
     ex("Les documents que vous m'avez ", " sont complets.", "envoyés", "envoyé"),
     ex("La salle que nous avons ", " est au deuxième étage.", "réservée", "réservé"),
   ],
-  P_V_PAS: [
+  NEGATION: [
     ex("Nous ", " pas encore reçu la facture.", "n'avons", "avons"),
     ex("", " pas compris votre question.", "Je n'ai", "J'ai"),
   ],
-  ETRE_VPPA_OU_ADJ: [
+  PARTICIPE_ETRE: [
     ex("La salle est ", " pour jeudi.", "réservée", "réservé"),
     ex("Les clients sont ", " hier soir.", "arrivés", "arrivé"),
   ],
-  PRONSUJ_NONVERBE: [
+  VERBE_CONJUGUE: [
     ex("Je vous ", " le contrat signé.", "envoie", "envoi"),
     ex("Je l'", ".", "abandonne", "abandon"),
   ],
-  AGREEMENT_TOUT_LE: [
+  ACCORD_TOUT: [
     ex("", " l'équipe sera présente.", "Toute", "Tout"),
     ex("", " les dossiers sont prêts.", "Tous", "Tout"),
   ],
