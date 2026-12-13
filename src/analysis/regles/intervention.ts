@@ -21,6 +21,12 @@ export interface InterventionAstuce {
   ruleKey: string;
   titre: string;
   texte: string;
+  /**
+   * Position de la forme corrigée dans le texte corrigé (fin exclue) : l'écran
+   * la surligne, pour situer l'erreur que l'astuce explique. Absente si elle
+   * n'a pas pu être située.
+   */
+  position?: { start: number; end: number };
 }
 
 /** Le bouton Copier remplacé par deux formes (règle « travaillée »). */
@@ -131,6 +137,21 @@ export function positionDansCorrige(
   return null;
 }
 
+/** Bornes du passage fautif dans le texte d'origine, sans ses blancs. */
+function bornes(passage: PassageCorrige): { debut: number; fin: number } {
+  const { avant } = passage;
+  return {
+    debut: passage.start + (avant.length - avant.trimStart().length),
+    fin: passage.end - (avant.length - avant.trimEnd().length),
+  };
+}
+
+/** Position de la forme corrigée du passage dans le texte corrigé, ou null. */
+function situer(original: string, corrected: string, passage: PassageCorrige) {
+  const { debut, fin } = bornes(passage);
+  return positionDansCorrige(original, corrected, debut, fin, passage.apres.trim());
+}
+
 /**
  * Construit le choix à deux formes sur la phrase de l'utilisateur, ou null si
  * le passage ne s'y prête pas (ajout ou suppression pure, forme trop longue).
@@ -149,8 +170,7 @@ export function construireChoix(
   if (fautive.includes("\n") || corrigee.includes("\n")) return null;
   if (Math.max(fautive.length, corrigee.length) > seuils.choixLongueurMaxForme) return null;
 
-  const debut = passage.start + (passage.avant.length - passage.avant.trimStart().length);
-  const fin = passage.end - (passage.avant.length - passage.avant.trimEnd().length);
+  const { debut, fin } = bornes(passage);
   if (original.slice(debut, fin) !== fautive) return null;
 
   let debutPhrase = debut;
@@ -168,8 +188,7 @@ export function construireChoix(
     seuils.choixContexteMax,
   );
   const formes = deuxFormes(corrigee, fautive, random);
-  const masque =
-    corrected === undefined ? null : positionDansCorrige(original, corrected, debut, fin, corrigee);
+  const masque = corrected === undefined ? null : situer(original, corrected, passage);
   return masque ? { avant, apres, formes, masque } : { avant, apres, formes };
 }
 
@@ -228,10 +247,13 @@ export function choisirIntervention(
   // choix reçoit elle aussi une simple astuce.
   const premier = eligibles[0];
   if (!premier) return null;
+  const passage = premier.passages[0];
+  const position = corrected !== undefined && passage ? situer(original, corrected, passage) : null;
   return {
     type: "astuce",
     ruleKey: premier.state.ruleKey,
     titre: premier.titre,
-    texte: premier.astuce ?? astuceParDefaut(premier.passages[0]),
+    texte: premier.astuce ?? astuceParDefaut(passage),
+    ...(position && { position }),
   };
 }

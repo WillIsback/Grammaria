@@ -152,6 +152,7 @@ export function Output({
           ruleKey: choixRecu.ruleKey,
           titre: choixRecu.titre,
           texte: choixRecu.explication,
+          ...(choixRecu.masque && { position: choixRecu.masque }),
         }
       : intervention;
 
@@ -163,6 +164,13 @@ export function Output({
     choix?.masque && outputText.slice(choix.masque.start, choix.masque.end) === bonneForme
       ? choix.masque
       : null;
+  // Astuce : la forme corrigée qu'elle explique est surlignée dans le texte.
+  const position = interventionAffichee?.type === "astuce" ? interventionAffichee.position : null;
+  const surligne =
+    masque ??
+    (position && position.end <= outputText.length && position.start < position.end
+      ? position
+      : null);
 
   const copy = () => {
     setCopie(true);
@@ -319,9 +327,9 @@ export function Output({
                 className="text-[15px] leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap"
                 data-testid="texte-corrige"
               >
-                {masque ? (
+                {surligne ? (
                   <>
-                    {outputText.slice(0, masque.start)}
+                    {outputText.slice(0, surligne.start)}
                     {choixEnAttente ? (
                       <span
                         role="img"
@@ -333,10 +341,10 @@ export function Output({
                         className="rounded px-0.5 bg-brand-100 text-brand-800
                           dark:bg-brand-500/25 dark:text-brand-100"
                       >
-                        {outputText.slice(masque.start, masque.end)}
+                        {outputText.slice(surligne.start, surligne.end)}
                       </mark>
                     )}
-                    {outputText.slice(masque.end)}
+                    {outputText.slice(surligne.end)}
                   </>
                 ) : (
                   outputText
