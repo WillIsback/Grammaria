@@ -19,6 +19,7 @@ use std::fs;
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, Url, WebviewWindowBuilder};
 
+mod applications;
 mod autotest;
 mod correcteur;
 mod db;
@@ -83,6 +84,7 @@ pub fn run() {
             export::export_beta_enregistrer,
             integration::integration_reglages,
             integration::integration_enregistrer,
+            integration::integration_applications,
             // Inertes sans GRAMMARIA_AUTOTEST_OUT (voir autotest.rs).
             autotest::autotest_config,
             autotest::autotest_terminer,
@@ -320,7 +322,7 @@ mod tests {
             .collect();
         declared.sort_unstable();
         assert_eq!(declared, commandes_enregistrees());
-        assert_eq!(declared.len(), 22);
+        assert_eq!(declared.len(), 23);
     }
 
     fn json(text: &str) -> Value {
@@ -356,7 +358,7 @@ mod tests {
             .collect();
         attendues.sort_unstable();
         assert_eq!(permissions, attendues);
-        assert_eq!(permissions.len(), 19);
+        assert_eq!(permissions.len(), 20);
     }
 
     /// Une seule capability, déclarée explicitement : un fichier ajouté au

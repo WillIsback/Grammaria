@@ -25,6 +25,7 @@ fn main() {
             "export_beta_enregistrer",
             "integration_reglages",
             "integration_enregistrer",
+            "integration_applications",
             "autotest_config",
             "autotest_terminer",
             "autotest_textes_journal",
