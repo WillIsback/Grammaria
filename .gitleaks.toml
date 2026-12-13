@@ -4,6 +4,12 @@ title = "Grammaria"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Lockfiles (empreintes d'intégrité, pas des secrets)"
 paths = ['''(^|/)package-lock\.json$''', '''(^|/)bun\.lock$''', '''(^|/)Cargo\.lock$''']
+
+[[allowlists]]
+description = "Clé PUBLIQUE de l'extension Chromium (champ key, fixe l'ID de l'extension ; la clé privée n'est pas dans le dépôt)"
+condition = "AND"
+paths = ['''^extensions/navigateur/manifest\.json$''']
+regexes = ['''MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA[A-Za-z0-9+/=]+''']
