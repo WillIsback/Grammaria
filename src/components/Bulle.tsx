@@ -1,0 +1,103 @@
+/**
+ * Bulle de correction (#161) : fenêtre sans bordure ouverte près du curseur
+ * par le raccourci global (#160). Corrige la sélection avec les réglages de la
+ * fenêtre principale ; le journal, l'astuce et le choix à deux formes sont les
+ * mêmes. « Remplacer » recolle le texte corrigé, « Ignorer » ou Échap ferme.
+ */
+import { useEffect, useRef, useState } from "react";
+import { useCorrector } from "../hooks/useCorrector";
+import { answerChoice } from "../services/journal";
+import {
+  fermerBulle,
+  lireSelection,
+  remplacerSelection,
+  type Selection,
+} from "../services/integration";
+import { Output } from "./Output";
+
+const fermer = () => void fermerBulle().catch(() => window.close());
+
+export function Bulle() {
+  const c = useCorrector();
+  const { setTextContent, textContent, handleCorrect } = c;
+  const [selection, setSelection] = useState<Selection | null | undefined>(undefined);
+  // Le journal (analyse, réponse au choix) est écrit avant que la bulle se ferme.
+  const analyseEnCours = useRef(false);
+  analyseEnCours.current = c.isLoadingCorrections;
+  const reponse = useRef<Promise<unknown>>(Promise.resolve());
+  const remplacer = async (texte: string) => {
+    await reponse.current;
+    for (let i = 0; i < 50 && analyseEnCours.current; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await remplacerSelection(texte);
+  };
+
+  useEffect(() => {
+    lireSelection()
+      .then((s) => {
+        setSelection(s);
+        if (s?.etat === "texte") setTextContent(s.texte);
+      })
+      .catch(() => setSelection(null));
+  }, [setTextContent]);
+
+  // Correction lancée une fois le texte en place.
+  useEffect(() => {
+    if (textContent) void handleCorrect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [textContent]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") fermer();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  let message: string | null = null;
+  if (selection === null) message = "Aucune sélection à corriger.";
+  else if (selection?.etat === "vide")
+    message = "Aucun texte sélectionné : sélectionnez du texte, puis le raccourci.";
+  else if (selection?.etat === "refusee")
+    message = `Application non autorisée${selection.application ? ` (${selection.application})` : ""} : autorisez-la dans Paramètres → Applications.`;
+
+  return (
+    <div className="h-screen flex flex-col bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700">
+      <div
+        data-tauri-drag-region
+        className="flex items-center justify-between px-4 h-9 border-b border-gray-200/70 dark:border-gray-800/70 text-xs font-semibold"
+      >
+        Grammaria
+        <button type="button" aria-label="Fermer" onClick={fermer} className="px-2 text-gray-500">
+          ×
+        </button>
+      </div>
+      {message ? (
+        <p role="status" className="p-4 text-sm">
+          {message}
+        </p>
+      ) : (
+        <Output
+          bulle
+          outputText={c.outputText}
+          corrections={c.corrections}
+          stats={c.stats}
+          isLoading={c.isLoading}
+          isWriting={c.isWriting}
+          isLoadingCorrections={c.isLoadingCorrections}
+          analysisNotice={c.error ?? c.analysisNotice}
+          intervention={c.analysis?.intervention ?? null}
+          reussites={c.analysis?.reussites ?? []}
+          onChoiceAnswer={(id, juste) => {
+            reponse.current = answerChoice(id, juste).catch(() => undefined);
+          }}
+          // Après la réponse au choix, appelée juste après la copie.
+          onCopy={(texte) => setTimeout(() => void remplacer(texte), 0)}
+          onReset={fermer}
+        />
+      )}
+    </div>
+  );
+}

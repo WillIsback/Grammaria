@@ -35,6 +35,20 @@ La case **Couper le raisonnement du modèle** est cochée par défaut. Un modèl
 
 Vos textes ne sont envoyés qu'au modèle que vous avez choisi. L'analyse grammaticale et le journal restent sur votre ordinateur.
 
+## Corriger dans vos applications
+
+Depuis la version 0.10, Grammaria corrige aussi le texte que vous écrivez ailleurs : formulaire web, courriel, bloc-notes. Tout est coupé par défaut, dans **Paramètres → Applications** :
+
+1. **Rester en arrière-plan** : fermer la fenêtre garde Grammaria dans la zone de notification (clic droit sur l'icône : **Ouvrir Grammaria**, **Quitter**). **Démarrer avec la session** la lance en arrière-plan à l'ouverture de la session.
+2. **Corriger la sélection par un raccourci** : `Ctrl+Shift+Space` par défaut, modifiable (ex. `Ctrl+Alt+G`).
+3. **Applications autorisées** : cochez celles où le raccourci doit répondre. Ailleurs, il ne fait rien d'autre que vous le dire.
+
+Ensuite, dans une application autorisée, sélectionnez du texte puis le raccourci. Une bulle s'ouvre près du curseur avec le texte corrigé, l'astuce ou le choix à deux formes : **Remplacer** recolle le texte corrigé à la place de la sélection, **Ignorer** (ou Échap) ferme sans rien changer. Votre presse-papiers est rendu tel qu'il était (texte seulement : une image copiée avant le raccourci est perdue).
+
+Le texte passe par le presse-papiers et le modèle de langage que vous avez choisi, comme dans la fenêtre principale ; il n'est jamais écrit dans le journal ni dans le journal technique. Un champ de mot de passe ne se copie pas : il n'est jamais corrigé.
+
+**Linux sous Wayland** : le système ne laisse pas une application lire la sélection d'une autre ni simuler le copier-coller. Le raccourci y est indisponible et la rubrique le dit ; ouvrez une session X11 pour l'utiliser.
+
 ## Mises à jour
 
 À chaque démarrage, Grammaria regarde si une version plus récente a été publiée. Si c'est le cas, un bandeau vous la propose en haut de la fenêtre :
