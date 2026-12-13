@@ -65,6 +65,7 @@ import {
   type Mesure,
 } from "./src/analysis/progression/mesure.ts";
 import { choisirTendance, type TendanceRegle } from "./src/analysis/progression/tendance.ts";
+import { emploisDuTexte, estAttention } from "./src/analysis/regles/attention.ts";
 import type { RuleState } from "./src/analysis/regles/cycle.ts";
 import type { QuestionRevision } from "./src/analysis/regles/revision.ts";
 import { JOUR_MS } from "./src/analysis/regles/seuils.ts";
@@ -74,9 +75,12 @@ import type { WeekSummary } from "./src/types.ts";
 /**
  * Version du schéma, conservée dans `PRAGMA user_version` : 0 pour une base
  * v0.2.0, 1 avec le cycle de vie des règles, 2 avec les badges, 3 sans aucun
- * texte de l'utilisateur (ni phrase, ni mot, ni correction, ni message).
+ * texte de l'utilisateur (ni phrase, ni mot, ni correction, ni message), 4
+ * avec les notions, 5 avec l'indicateur de faute d'attention (#108).
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
+/** Migration v5, connue des deux pilotes (`MIGRATION_SANS_TEXTE`). */
+const AJOUT_ATTENTION = "ALTER TABLE faults ADD COLUMN attention INTEGER NOT NULL DEFAULT 0";
 
 /**
  * Journal créé par une version plus récente de Grammaria (`user_version` au-delà
@@ -137,7 +141,8 @@ const SCHEMA_JOURNAL: readonly string[] = [
     category_id TEXT NOT NULL,
     category_name TEXT NOT NULL,
     issue_type TEXT NOT NULL,
-    counted INTEGER NOT NULL
+    counted INTEGER NOT NULL,
+    attention INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE TABLE IF NOT EXISTS rule_labels (
     rule_key TEXT NOT NULL PRIMARY KEY,
@@ -155,15 +160,18 @@ const SCHEMA_JOURNAL: readonly string[] = [
 const SQL_TEXTE = `INSERT INTO texts (created_at, word_count, fault_count, unclassified_count, score)
   VALUES (?, ?, ?, ?, ?)`;
 const SQL_FAUTE = `INSERT INTO faults (text_id, created_at, rule_key, source, category_id, category_name,
-    issue_type, counted)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
+    issue_type, counted, attention)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 const SQL_LIBELLE = "INSERT OR REPLACE INTO rule_labels (rule_key, label) VALUES (?, ?)";
 /** Crée l'identifiant du participant s'il n'existe pas encore (une seule ligne). */
 const SQL_PARTICIPANT = `INSERT INTO beta_participant (id)
   SELECT ? WHERE NOT EXISTS (SELECT 1 FROM beta_participant)`;
 
-/** Le texte et ses fautes : les deux premières lignes de chaque lot de `record`. */
-function instructionsTexte(analysis: Analysis, now: number): Statement[] {
+/**
+ * Le texte et ses fautes : les deux premières lignes de chaque lot de `record`.
+ * `emplois` : notions employées correctement dans le texte (`attention.ts`).
+ */
+function instructionsTexte(analysis: Analysis, now: number, emplois: string[]): Statement[] {
   const statements: Statement[] = [
     {
       sql: SQL_TEXTE,
@@ -190,6 +198,7 @@ function instructionsTexte(analysis: Analysis, now: number): Statement[] {
           f.categoryName,
           f.issueType,
           f.counted ? 1 : 0,
+          estAttention(f, emplois) ? 1 : 0,
         ],
       });
       libelles.set(f.ruleKey, f.label);
@@ -287,6 +296,9 @@ export class Journal {
         ...nouveauxBadges(avecEnAttente(faits, null, evenements), obtenus, now).statements,
       );
     }
+    // Version 5 (#108) : une base neuve a déjà la colonne.
+    const colonnes = await this.driver.read<{ name: string }>("PRAGMA table_info(faults)");
+    if (!colonnes.some((c) => c.name === "attention")) statements.push({ sql: AJOUT_ATTENTION });
     statements.push({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
     await this.driver.batch(statements);
     // Les octets des textes supprimés restent sinon dans les pages libres du
@@ -309,7 +321,9 @@ export class Journal {
     const presentes = new Set(colonnes.map((c) => c.name));
     // L'index de `word` d'abord : SQLite ne retire pas une colonne indexée.
     const retraits = MIGRATION_SANS_TEXTE.filter(
-      (sql) => !sql.startsWith("ALTER") || presentes.has(sql.slice(sql.lastIndexOf(" ") + 1)),
+      (sql) =>
+        sql !== AJOUT_ATTENTION &&
+        (!sql.startsWith("ALTER") || presentes.has(sql.slice(sql.lastIndexOf(" ") + 1))),
     );
     const statements: Statement[] = retraits.map((sql) => ({ sql }));
     for (const ruleKey of Object.keys(REGLES_PAR_MOT)) {
@@ -340,7 +354,7 @@ export class Journal {
     return this.serie(async () => {
       const requetes = requetesSuivi(analysis, now);
       const lignes = await this.driver.readMany([...requetes, ...REQUETES_BADGES]);
-      const texte = instructionsTexte(analysis, now);
+      const texte = instructionsTexte(analysis, now, emploisDuTexte(analysis, options.original));
 
       // Le suivi des règles ne doit jamais faire perdre le texte journalisé :
       // en cas d'échec, le lot ne contient que le texte et ses fautes.

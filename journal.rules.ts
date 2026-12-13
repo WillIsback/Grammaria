@@ -10,7 +10,8 @@ import {
   type Reussite,
 } from "./src/analysis/regles/intervention.ts";
 import { jourMs, SEUILS } from "./src/analysis/regles/seuils.ts";
-import { detecteEmplois, reglesEmployees } from "./src/analysis/regles/emplois.ts";
+import { detecteEmplois } from "./src/analysis/regles/emplois.ts";
+import { emploisDuTexte, estAttention } from "./src/analysis/regles/attention.ts";
 import { choisirRevision, type QuestionRevision } from "./src/analysis/regles/revision.ts";
 import { estDifferee } from "./src/analysis/regles/temoins.ts";
 import {
@@ -33,8 +34,15 @@ import {
   TYPES_CHOIX,
 } from "./journal.rules.etats.ts";
 
-/** Candidat du texte courant, avant la mise à jour de son état. */
-type CandidatTexte = Omit<Candidat, "state"> & { state: RuleState; count: number };
+/**
+ * Candidat du texte courant, avant la mise à jour de son état. `attention` :
+ * faute d'attention (#108), à laquelle répondra le rappel bref de #107.
+ */
+type CandidatTexte = Omit<Candidat, "state"> & {
+  state: RuleState;
+  count: number;
+  attention?: boolean;
+};
 
 /** Règles fautives du texte qui entrent dans le cycle, dans l'ordre du texte. */
 function candidatsDuTexte(analysis: Analysis): Map<string, CandidatTexte> {
@@ -106,7 +114,8 @@ export function requetesSuivi(analysis: Analysis, now: number): Query[] {
     {
       sql: cles.length
         ? `SELECT rule_key AS ruleKey, created_at AS at FROM faults
-           WHERE rule_key IN (${placeholders(cles.length)}) AND counted = 1 AND created_at > ?
+           WHERE rule_key IN (${placeholders(cles.length)}) AND counted = 1 AND attention = 0
+             AND created_at > ?
            ORDER BY id`
         : "SELECT rule_key AS ruleKey, created_at AS at FROM faults WHERE 0",
       params: cles.length ? [...cles, now - SEUILS.signalementFenetreJours * jourMs()] : [],
@@ -166,13 +175,16 @@ export function planifierSuivi(
 ): PlanSuivi {
   const candidats = candidatsDuTexte(analysis);
   const etats = new EtatsEnMemoire(instantane.etats);
+  const emploisTexte = emploisDuTexte(analysis, options.original);
 
   const recentes = new Map<string, number[]>();
   for (const f of instantane.fautesRecentes) {
     ajouter(recentes, f.ruleKey, f.at);
   }
   for (const [ruleKey, candidat] of candidats) {
-    candidat.state = etats.applyFault(ruleKey, candidat.count, now, recentes.get(ruleKey) ?? []);
+    candidat.attention = estAttention({ ruleKey }, emploisTexte);
+    const avant = recentes.get(ruleKey) ?? [];
+    candidat.state = etats.applyFault(ruleKey, candidat.count, now, avant, candidat.attention);
   }
 
   // Le texte courant compte parmi les textes de l'usage.
@@ -187,7 +199,7 @@ export function planifierSuivi(
     for (const e of instantane.emplois ?? []) {
       ajouter(emplois, e.ruleKey, e.at);
     }
-    for (const ruleKey of reglesEmployees(options.original, analysis.corrections)) {
+    for (const ruleKey of emploisTexte) {
       if (candidats.has(ruleKey)) continue;
       const etat = etats.get(ruleKey)?.state;
       if (etat !== "signalee" && etat !== "travaillee") continue;
@@ -211,7 +223,10 @@ export function planifierSuivi(
   const proposee = options.sansIntervention
     ? null
     : choisirIntervention(
-        [...candidats.values()].filter((c) => !estDifferee(c.state, instantane.graine, now)),
+        // Faute d'attention : ni astuce ni choix (rappel bref à venir, #107).
+        [...candidats.values()].filter(
+          (c) => !c.attention && !estDifferee(c.state, instantane.graine, now),
+        ),
         options.original ?? "",
         now,
         options.random,

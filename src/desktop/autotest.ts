@@ -242,7 +242,7 @@ export async function lancerAutotest(contexte: ContexteAutotest): Promise<void> 
     j.userVersion = (
       await pilote.read<{ user_version: number }>("PRAGMA user_version")
     )[0]?.user_version;
-    critere("schéma du journal en version 4", j.userVersion === 4, j.userVersion);
+    critere("schéma du journal en version 5", j.userVersion === 5, j.userVersion);
 
     // Analyses par le pont : l'astuce apparaît à la 3e faute de la même règle. Le tirage
     // des règles témoins est coupé le temps de la mesure (la notion pourrait être différée).

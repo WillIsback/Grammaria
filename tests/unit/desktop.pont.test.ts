@@ -198,9 +198,9 @@ describe("pont — correcteur et journal (SQLite par les commandes simulées)", 
     expect(compter("rule_states")).toBe(0);
   });
 
-  it("schéma créé par le journal : version 4, pragmas lus par db_read", async () => {
+  it("schéma créé par le journal : version 5, pragmas lus par db_read", async () => {
     const { tauri } = await bureau();
-    expect(tauri.db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(tauri.db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
     // Base neuve : migrée puis compactée par la commande dédiée, sans SQL transmis.
     const compactages = tauri.appels.filter((a) => a.commande === "db_compacter");
     expect(compactages).toHaveLength(1);

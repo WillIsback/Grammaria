@@ -513,9 +513,13 @@ describe("Journal — migration du schéma", () => {
 
       const apres = contenu(path);
       expect(apres.texts).toEqual(avant.texts);
-      // Les fautes restent, sans leurs colonnes de texte (version 3).
+      // Les fautes restent, sans leurs colonnes de texte (version 3), avec
+      // l'indicateur de faute d'attention à 0 (version 5).
       const sansTexte = (avant.faults as Record<string, unknown>[]).map(
-        ({ message: _m, word: _w, replacement: _r, sentence: _s, ...faute }) => faute,
+        ({ message: _m, word: _w, replacement: _r, sentence: _s, ...faute }) => ({
+          ...faute,
+          attention: 0,
+        }),
       );
       expect(apres.faults).toEqual(sansTexte);
       expect(apres.version).toBe(SCHEMA_VERSION);

@@ -148,7 +148,7 @@ describe("Journal — migration du schéma v1 vers v2 (badges)", () => {
       expect(apres.rules).toEqual(avant.rules);
       expect(apres.events).toEqual(avant.events);
       expect(apres.version).toBe(SCHEMA_VERSION);
-      expect(SCHEMA_VERSION).toBe(4);
+      expect(SCHEMA_VERSION).toBe(5);
     });
   });
 

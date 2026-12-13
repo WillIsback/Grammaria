@@ -239,14 +239,20 @@ export class EtatsEnMemoire {
   }
 
   /** Applique une faute ; `previousFaultTimes` : fautes déjà journalisées sur la règle. */
-  applyFault(ruleKey: string, count: number, now: number, previousFaultTimes: number[]): RuleState {
+  applyFault(
+    ruleKey: string,
+    count: number,
+    now: number,
+    previousFaultTimes: number[],
+    attention = false,
+  ): RuleState {
     let otherWorkedRules = 0;
     for (const s of this.etats.values()) {
       if (s.state === "travaillee" && s.ruleKey !== ruleKey) otherWorkedRules++;
     }
     const result = this.apply(
       ruleKey,
-      { type: "faute", count },
+      { type: "faute", count, attention },
       { previousFaultTimes, otherWorkedRules },
       now,
     );

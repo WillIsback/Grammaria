@@ -41,8 +41,11 @@ export interface RuleState {
 
 /** Ce qui arrive à une règle. */
 export type RuleEvent =
-  /** Un texte corrigé contient `count` faute(s) sur la règle. */
-  | { type: "faute"; count: number }
+  /**
+   * Un texte corrigé contient `count` faute(s) sur la règle. `attention` : la
+   * notion y est aussi employée correctement (#108) ; la règle n'avance pas.
+   */
+  | { type: "faute"; count: number; attention?: boolean }
   /** Un texte a été corrigé sans faute sur la règle. */
   | { type: "usage" }
   /** Une astuce a été affichée près du bouton Copier. */
@@ -184,6 +187,7 @@ export function appliquerEvenement(
     next.occurrences += event.count;
     next.lastFaultAt = now;
 
+    if (event.attention) return { state: next, transitions };
     if (next.state === "observee") {
       const debut = now - seuils.signalementFenetreJours * jourMs();
       const recentes =
