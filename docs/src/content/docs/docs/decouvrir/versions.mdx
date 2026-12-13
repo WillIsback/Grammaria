@@ -3,9 +3,18 @@ title: "Versions"
 description: "Ce que chaque version de Grammaria a apporté."
 ---
 
-Les versions sont publiées sur la page [Releases](https://github.com/WillIsback/Grammaria/releases) du dépôt. La dernière version publiée est la **0.8.0**.
+Les versions sont publiées sur la page [Releases](https://github.com/WillIsback/Grammaria/releases) du dépôt. La dernière version publiée est la **0.9.0**.
 
-## Version 0.9.0 (en préparation)
+## Version 0.10.0 (en préparation)
+
+Corriger là où l'on écrit, depuis l'application de bureau. Tout est coupé par défaut, dans **Paramètres → Applications** ; voir [Corriger dans vos applications](/docs/demarrer/application-bureau/#corriger-dans-vos-applications).
+
+- **Arrière-plan** : icône dans la zone de notification, fermer la fenêtre la cache, démarrage avec la session en option.
+- **Raccourci global** : dans une application autorisée, sélectionnez du texte puis le raccourci ; Grammaria le corrige et recolle le texte accepté. Indisponible sous Wayland.
+- **Bulle de correction** près du curseur : astuce, choix à deux formes, **Remplacer** ou **Ignorer**. Les fautes vont dans le même journal.
+- **Applications autorisées** : une case par application installée, Firefox, Thunderbird et Notepad++ en tête.
+
+## Version 0.9.0 — notions et règles témoins
 
 - **Règles témoins** pour la bêta 2 : à son premier signalement, une règle sur deux, tirée au sort, attend 21 jours avant de recevoir astuces, choix et questions de révision. La comparaison des deux groupes, chez la même personne, isole l'effet des interventions. Actif par défaut sur le bureau (menu **Paramètres**, rubrique **Apprentissage**), coupé sur le serveur (`GRAMMARIA_TEMOINS`). L'export de la bêta passe en version 2 et porte le groupe de chaque règle.
 - **Le journal suit des notions** : les fautes du moteur sont rangées sous 49 notions de grammaire (accord du participe passé avec avoir, négation, chaque paire d'homophones…) au lieu de centaines de règles techniques. Une faute répétée sur des mots différents compte pour la même notion. L'orthographe d'usage et les majuscules restent hors du cycle d'apprentissage. Voir [Les notions](/docs/utiliser/note-et-journal/#les-notions).
