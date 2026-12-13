@@ -52,6 +52,7 @@ pub fn autorisee(id: &str, liste: &[String]) -> bool {
 }
 
 /// Application décrite par un fichier `.desktop`, ou None (cachée, pas une application).
+#[cfg(any(target_os = "linux", test))]
 pub fn lire_desktop(contenu: &str) -> Option<Application> {
     let mut entree = false;
     let (mut nom, mut exec, mut classe) = (None, None, None);
@@ -77,6 +78,7 @@ pub fn lire_desktop(contenu: &str) -> Option<Application> {
 }
 
 /// Exécutable d'une ligne `Exec=` : saute `env` et ses `VAR=valeur`.
+#[cfg(any(target_os = "linux", test))]
 fn executable(exec: &str) -> Option<String> {
     exec.split_whitespace()
         .find(|mot| *mot != "env" && !mot.contains('='))
