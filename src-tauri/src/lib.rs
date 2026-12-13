@@ -42,6 +42,9 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        // Raccourci global et presse-papiers (#160) : utilisés par Rust seul.
+        .plugin(integration::plugin_raccourci())
+        .plugin(tauri_plugin_clipboard_manager::init())
         // Démarrage avec la session (#159), en arrière-plan : géré par Rust seul.
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -85,6 +88,10 @@ pub fn run() {
             integration::integration_reglages,
             integration::integration_enregistrer,
             integration::integration_applications,
+            integration::integration_selection,
+            integration::integration_remplacer,
+            integration::integration_fermer,
+            integration::integration_wayland,
             // Inertes sans GRAMMARIA_AUTOTEST_OUT (voir autotest.rs).
             autotest::autotest_config,
             autotest::autotest_terminer,
@@ -165,33 +172,7 @@ pub fn run() {
                 .find(|w| w.label == "main")
                 .ok_or("fenêtre principale absente de tauri.conf.json")?
                 .clone();
-            let mut fenetre = WebviewWindowBuilder::from_config(app, &config)?
-                // La fenêtre n'affiche que la page embarquée : un lien ou un
-                // script ne peut pas la faire naviguer ailleurs (la page
-                // garderait l'accès aux commandes), ni ouvrir une autre fenêtre.
-                // La page de téléchargement s'ouvre dans le navigateur du
-                // système par une commande Rust (`update_open_release_page`).
-                .on_navigation(|url| {
-                    let autorisee = navigation_autorisee(url);
-                    if !autorisee {
-                        logs::commande_masquee(
-                            logs::Niveau::Avertissement,
-                            "fenêtre",
-                            &format!("Navigation refusée vers {}.", origine(url)),
-                            &[],
-                        );
-                    }
-                    autorisee
-                })
-                .on_new_window(|url, _| {
-                    logs::commande_masquee(
-                        logs::Niveau::Avertissement,
-                        "fenêtre",
-                        &format!("Nouvelle fenêtre refusée ({}).", origine(&url)),
-                        &[],
-                    );
-                    NewWindowResponse::Deny
-                });
+            let mut fenetre = proteger(WebviewWindowBuilder::from_config(app, &config)?);
             if let Some(autotest) = autotest {
                 app.add_capability(autotest::CAPABILITY)?;
                 app.manage(autotest);
@@ -218,6 +199,37 @@ pub fn run() {
                 logs::ecrire(logs::Niveau::Info, "application", "Fermeture.");
             }
         });
+}
+
+/// La fenêtre n'affiche que la page embarquée : un lien ou un script ne peut
+/// pas la faire naviguer ailleurs (la page garderait l'accès aux commandes), ni
+/// ouvrir une autre fenêtre. La page de téléchargement s'ouvre dans le
+/// navigateur du système par une commande Rust (`update_open_release_page`).
+pub(crate) fn proteger<'a, R: tauri::Runtime, M: Manager<R>>(
+    fenetre: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    fenetre
+        .on_navigation(|url| {
+            let autorisee = navigation_autorisee(url);
+            if !autorisee {
+                logs::commande_masquee(
+                    logs::Niveau::Avertissement,
+                    "fenêtre",
+                    &format!("Navigation refusée vers {}.", origine(url)),
+                    &[],
+                );
+            }
+            autorisee
+        })
+        .on_new_window(|url, _| {
+            logs::commande_masquee(
+                logs::Niveau::Avertissement,
+                "fenêtre",
+                &format!("Nouvelle fenêtre refusée ({}).", origine(&url)),
+                &[],
+            );
+            NewWindowResponse::Deny
+        })
 }
 
 /// Vrai si la fenêtre peut afficher `url` : seulement l'origine de la page
@@ -322,7 +334,7 @@ mod tests {
             .collect();
         declared.sort_unstable();
         assert_eq!(declared, commandes_enregistrees());
-        assert_eq!(declared.len(), 23);
+        assert_eq!(declared.len(), 27);
     }
 
     fn json(text: &str) -> Value {
@@ -336,7 +348,7 @@ mod tests {
     fn la_capability_est_locale_et_n_autorise_que_les_commandes_de_l_application() {
         let capability = json(include_str!("../capabilities/default.json"));
         assert_eq!(capability["identifier"], "default");
-        assert_eq!(capability["windows"], serde_json::json!(["main"]));
+        assert_eq!(capability["windows"], serde_json::json!(["main", "bulle"]));
         // `local` vaut vrai par défaut ; `remote` absent : aucune origine distante.
         assert_ne!(capability["local"], false);
         assert!(capability.get("remote").is_none());
@@ -358,7 +370,7 @@ mod tests {
             .collect();
         attendues.sort_unstable();
         assert_eq!(permissions, attendues);
-        assert_eq!(permissions.len(), 20);
+        assert_eq!(permissions.len(), 24);
     }
 
     /// Une seule capability, déclarée explicitement : un fichier ajouté au

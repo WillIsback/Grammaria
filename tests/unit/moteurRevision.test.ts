@@ -29,7 +29,8 @@ describe("révision épinglée de grammaria-rc", () => {
     const vues = [...lock.matchAll(/grammaria-rc\?rev=([0-9a-f]+)(?:#([0-9a-f]+))?/g)].flatMap(
       ([, rev, resolue]) => (resolue ? [rev, resolue] : [rev]),
     );
-    expect(vues.length).toBeGreaterThanOrEqual(3);
+    // La ligne `source` (rev#résolue), et la dépendance quand Cargo doit la désambiguïser.
+    expect(vues.length).toBeGreaterThanOrEqual(2);
     expect(new Set(vues)).toEqual(new Set([REVISION]));
   });
 

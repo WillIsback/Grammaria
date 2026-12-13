@@ -23,6 +23,11 @@ serde_json = { version = "1", features = ["raw_value"] }
 tauri = { version = "2", features = ["tray-icon"] }
 # Intégration aux applications (#158) : démarrage avec la session.
 tauri-plugin-autostart = "2"
+# Raccourci global sur la sélection (#160) : copier, corriger, recoller.
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-clipboard-manager = "2"
+# Ctrl+C / Ctrl+V simulés, et rien d'autre (X11 en Rust pur sous Linux, SendInput sous Windows).
+enigo = "0.6"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
