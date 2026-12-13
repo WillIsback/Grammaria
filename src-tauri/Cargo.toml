@@ -50,7 +50,7 @@ keyring-core = "1"
 # aussi « grammaria » : il est renommé ici. La révision ci-dessous est la seule source de
 # vérité : scripts/moteur/construire.sh la lit pour construire les données (moteur/data), le
 # moteur du serveur et celui de l'image Docker (test : tests/unit/moteurRevision.test.ts).
-grammaria_rc = { package = "grammaria", git = "https://github.com/WillIsback/grammaria-rc", rev = "0b5750466be27efa90ab42d9116446a450d47fdb" }
+grammaria_rc = { package = "grammaria", git = "https://github.com/WillIsback/grammaria-rc", rev = "62a4336067b673cd51c13d36e34cb30fa6d13bc2" }
 
 # Windows : Gestionnaire d'identification (API Win32, aucune dépendance de plus
 # que windows-sys). Sans la recherche (`search`), inutile ici.
