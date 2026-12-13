@@ -1677,7 +1677,7 @@ version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "enigo",
- "grammaria 0.2.0",
+ "grammaria 0.2.1",
  "keyring-core",
  "objc2-app-kit",
  "objc2-foundation",
@@ -1709,8 +1709,8 @@ dependencies = [
 
 [[package]]
 name = "grammaria"
-version = "0.2.0"
-source = "git+https://github.com/WillIsback/grammaria-rc?rev=0b5750466be27efa90ab42d9116446a450d47fdb#0b5750466be27efa90ab42d9116446a450d47fdb"
+version = "0.2.1"
+source = "git+https://github.com/WillIsback/grammaria-rc?rev=62a4336067b673cd51c13d36e34cb30fa6d13bc2#62a4336067b673cd51c13d36e34cb30fa6d13bc2"
 
 [[package]]
 name = "gtk"
