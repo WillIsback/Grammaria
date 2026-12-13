@@ -1,21 +1,18 @@
-/**
- * Réglages imposés par l'organisation (#101) : lus par Rust une seule fois au démarrage
- * (registre ou `/etc/grammaria/policies.json`), demandés ici par `strategies_lire`. Rien n'est
- * recopié dans le `localStorage`. Un réglage imposé est grisé, avec « Défini par votre organisation ».
- */
+/** Réglages imposés par l'organisation (#101), lus par Rust au démarrage : grisés, avec le libellé. */
 import { useEffect, useState } from "react";
 import { apiTauri } from "../desktop/tauri";
 
-/** Champs absents ou null : laissés à l'utilisateur. */
+type Option<T> = T | null | undefined;
+/** Champ absent ou null : laissé à l'utilisateur. */
 export interface Strategies {
-  applicationsAutorisees?: string[] | null;
-  applicationsVerrouillees?: boolean | null;
-  misesAJour?: boolean | null;
-  beta?: boolean | null;
-  modeAssistant?: boolean | null;
-  modeleLlmUrl?: string | null;
-  modeleLlmNom?: string | null;
-  demarrageSession?: boolean | null;
+  applicationsAutorisees?: Option<string[]>;
+  applicationsVerrouillees?: Option<boolean>;
+  misesAJour?: Option<boolean>;
+  beta?: Option<boolean>;
+  modeAssistant?: Option<boolean>;
+  modeleLlmUrl?: Option<string>;
+  modeleLlmNom?: Option<string>;
+  demarrageSession?: Option<boolean>;
 }
 
 export const IMPOSE = "Défini par votre organisation";
@@ -33,18 +30,14 @@ export function useStrategies(): Strategies {
 }
 
 /** Case à cocher imposée (`valeur` non nulle) : fixée, désactivée, avec le libellé. */
-export function imposer<C extends { checked: boolean; disabled?: boolean; aide?: string }>(
+export const imposer = <C extends { checked: boolean; disabled?: boolean; aide?: string }>(
   c: C,
-  valeur: boolean | null | undefined,
-): C {
-  return valeur == null ? c : { ...c, checked: valeur, disabled: true, aide: IMPOSE };
-}
+  valeur: Option<boolean>,
+): C => (valeur == null ? c : { ...c, checked: valeur, disabled: true, aide: IMPOSE });
 
-export function Impose({ quoi }: { quoi?: string }) {
-  return (
-    <p role="note" className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-      {quoi && `${quoi}. `}
-      {IMPOSE}.
-    </p>
-  );
-}
+export const Impose = ({ quoi }: { quoi?: string }) => (
+  <p role="note" className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+    {quoi && `${quoi}. `}
+    {IMPOSE}.
+  </p>
+);

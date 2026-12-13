@@ -1,15 +1,7 @@
-//! Réglages imposés par l'organisation (#101), lus une seule fois au démarrage.
-//!
-//! - Windows : `HKLM\Software\Policies\Grammaria`, puis la même clé sous HKCU
-//!   (posées par GPO, `reg add` ou le .msi).
-//! - Linux : `/etc/grammaria/policies.json`, mêmes noms (nombres 0/1, liste en
-//!   tableau de chaînes).
-//!
-//! La valeur machine l'emporte sur la valeur utilisateur, qui l'emporte sur le
-//! réglage local. Une valeur d'un mauvais type ou hors domaine est ignorée, avec
-//! une ligne au journal technique (son nom seul). Aucune stratégie : tout reste
-//! comme avant. La clé API n'est jamais une stratégie : trousseau, ou variable
-//! d'environnement `GRAMMARIA_LLM_API_KEY`.
+//! Réglages imposés par l'organisation (#101), lus une fois au démarrage : registre
+//! `Software\Policies\Grammaria` (HKLM puis HKCU) sous Windows, `policies.json` sous
+//! Linux. Machine > utilisateur > réglage local ; valeur invalide ignorée et notée.
+//! La clé API n'est jamais une stratégie (trousseau ou `GRAMMARIA_LLM_API_KEY`).
 
 use serde::Serialize;
 use serde_json::Value;
@@ -20,24 +12,12 @@ use crate::integration::Reglages;
 use crate::logs::{self, Niveau};
 use crate::store::Upstream;
 
-/// Clé du registre, sous HKLM puis HKCU.
 #[cfg(windows)]
 const CLE_REGISTRE: &str = r"Software\Policies\Grammaria";
-/// Fichier des stratégies sous Linux.
 #[cfg(target_os = "linux")]
 const FICHIER: &str = "/etc/grammaria/policies.json";
 /// Clé API d'un point d'accès imposé, faute de clé enregistrée pour lui.
 const VARIABLE_CLE: &str = "GRAMMARIA_LLM_API_KEY";
-
-/// Valeur brute d'une source (registre ou JSON).
-#[derive(Debug)]
-pub enum Valeur {
-    Nombre(u64),
-    Texte(String),
-    Liste(Vec<String>),
-    /// Type sans usage ici (booléen JSON, binaire…) : toujours invalide.
-    Autre,
-}
 
 /// Réglages imposés ; `None` : laissé à l'utilisateur.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -53,10 +33,9 @@ pub struct Strategies {
     pub demarrage_session: Option<bool>,
 }
 
-/// Source de stratégies : valeur d'un nom, ou `None` si elle n'y est pas.
-pub type Source<'a> = &'a dyn Fn(&str) -> Option<Valeur>;
+/// Source de stratégies (valeurs au format JSON, registre converti) : valeur d'un nom.
+pub type Source<'a> = &'a dyn Fn(&str) -> Option<Value>;
 
-/// Message des refus dus à une stratégie.
 const IMPOSE: &str = "Défini par votre organisation";
 
 impl Strategies {
@@ -64,29 +43,22 @@ impl Strategies {
     /// source suivante peut la fournir) et son nom est renvoyé, pour le journal.
     pub fn depuis(sources: &[Source]) -> (Self, Vec<&'static str>) {
         let mut ignorees = Vec::new();
-        let mut lire = |nom: &'static str, conv: fn(Valeur) -> Option<Valeur>| {
-            sources
-                .iter()
-                .filter_map(|source| source(nom))
-                .find_map(|valeur| {
-                    let valide = conv(valeur);
-                    if valide.is_none() {
-                        ignorees.push(nom);
-                    }
-                    valide
+        let mut lire = |nom: &'static str, conv: fn(&Value) -> Option<Value>| {
+            sources.iter().filter_map(|s| s(nom)).find_map(|v| {
+                conv(&v).or_else(|| {
+                    ignorees.push(nom);
+                    None
                 })
+            })
         };
-        let booleen = |v| matches!(v, Valeur::Nombre(0 | 1)).then_some(v);
-        let oui = |v: Option<Valeur>| v.map(|v| matches!(v, Valeur::Nombre(1)));
-        let texte = |v: Option<Valeur>| match v {
-            Some(Valeur::Texte(t)) => Some(t),
-            _ => None,
-        };
+        let booleen = |v: &Value| matches!(v.as_u64(), Some(0 | 1)).then(|| v.clone());
+        let (oui, texte) = (
+            |v: Option<Value>| v.map(|v| v == 1),
+            |v: Option<Value>| v.and_then(|v| v.as_str().map(str::to_string)),
+        );
         let s = Strategies {
-            applications_autorisees: match lire("ApplicationsAutorisees", liste) {
-                Some(Valeur::Liste(l)) => Some(l),
-                _ => None,
-            },
+            applications_autorisees: lire("ApplicationsAutorisees", liste)
+                .and_then(|v| serde_json::from_value(v).ok()),
             applications_verrouillees: oui(lire("ApplicationsVerrouillees", booleen)),
             mises_a_jour: oui(lire("MisesAJour", booleen)),
             beta: oui(lire("Beta", booleen)),
@@ -106,13 +78,6 @@ impl Strategies {
                 Niveau::Avertissement,
                 "stratégies",
                 &format!("{nom} ignorée : type ou valeur invalide."),
-            );
-        }
-        if strategies != Self::default() {
-            logs::ecrire(
-                Niveau::Info,
-                "stratégies",
-                "Réglages imposés par l'organisation.",
             );
         }
         strategies
@@ -189,57 +154,40 @@ impl Strategies {
     }
 }
 
-/// Liste d'identifiants (minuscules, sans vides) : chaînes multiples ou texte séparé par `;`.
-fn liste(v: Valeur) -> Option<Valeur> {
-    let ids = match v {
-        Valeur::Liste(l) => l,
-        Valeur::Texte(t) => t.split(';').map(str::to_string).collect(),
+/// Liste d'identifiants (minuscules, sans vides) : tableau ou texte séparé par `;`.
+fn liste(v: &Value) -> Option<Value> {
+    let ids: Vec<&str> = match v {
+        Value::Array(a) => a.iter().map(Value::as_str).collect::<Option<_>>()?,
+        Value::String(t) => t.split(';').collect(),
         _ => return None,
     };
     let ids = ids.iter().map(|id| id.trim().to_lowercase());
-    Some(Valeur::Liste(ids.filter(|id| !id.is_empty()).collect()))
+    Some(ids.filter(|id| !id.is_empty()).collect::<Vec<_>>().into())
 }
 
 /// Texte non vide, sans espaces autour.
-fn nom(v: Valeur) -> Option<Valeur> {
-    match v {
-        Valeur::Texte(t) if !t.trim().is_empty() => Some(Valeur::Texte(t.trim().to_string())),
-        _ => None,
-    }
+fn nom(v: &Value) -> Option<Value> {
+    Some(v.as_str()?.trim())
+        .filter(|t| !t.is_empty())
+        .map(Into::into)
 }
 
 /// Adresse http(s) avec un hôte.
-fn adresse(v: Valeur) -> Option<Valeur> {
-    nom(v).filter(|v| {
-        matches!(v, Valeur::Texte(t) if Url::parse(t)
-            .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host()))
+fn adresse(v: &Value) -> Option<Value> {
+    nom(v).filter(|t| {
+        Url::parse(t.as_str().unwrap_or_default())
+            .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host())
     })
-}
-
-/// Valeur JSON : nombre entier positif, texte, tableau de textes ; le reste est invalide.
-#[cfg(any(target_os = "linux", test))]
-fn valeur_json(v: &Value) -> Valeur {
-    match v {
-        Value::Number(n) => n.as_u64().map_or(Valeur::Autre, Valeur::Nombre),
-        Value::String(t) => Valeur::Texte(t.clone()),
-        Value::Array(a) => a
-            .iter()
-            .map(|e| e.as_str().map(str::to_string))
-            .collect::<Option<_>>()
-            .map_or(Valeur::Autre, Valeur::Liste),
-        _ => Valeur::Autre,
-    }
 }
 
 /// Stratégies d'un `policies.json` ; `None` s'il n'est pas un objet JSON.
 #[cfg(any(target_os = "linux", test))]
 pub fn depuis_json(texte: &str) -> Option<(Strategies, Vec<&'static str>)> {
-    let objet = serde_json::from_str::<Value>(texte)
-        .ok()?
-        .as_object()?
-        .clone();
-    let source = move |nom: &str| objet.get(nom).map(valeur_json);
-    Some(Strategies::depuis(&[&source]))
+    let objet = match serde_json::from_str(texte).ok()? {
+        Value::Object(o) => o,
+        _ => return None,
+    };
+    Some(Strategies::depuis(&[&|nom: &str| objet.get(nom).cloned()]))
 }
 
 #[cfg(windows)]
@@ -254,16 +202,10 @@ fn lire_systeme() -> (Strategies, Vec<&'static str>) {
         move |nom: &str| {
             let brute = cle.as_ref()?.get_raw_value(nom).ok()?;
             Some(match brute.vtype {
-                REG_DWORD => {
-                    u32::from_reg_value(&brute).map_or(Valeur::Autre, |n| Valeur::Nombre(n.into()))
-                }
-                REG_MULTI_SZ => {
-                    Vec::<String>::from_reg_value(&brute).map_or(Valeur::Autre, Valeur::Liste)
-                }
-                REG_SZ | REG_EXPAND_SZ => {
-                    String::from_reg_value(&brute).map_or(Valeur::Autre, Valeur::Texte)
-                }
-                _ => Valeur::Autre,
+                REG_DWORD => u32::from_reg_value(&brute).ok()?.into(),
+                REG_MULTI_SZ => Vec::<String>::from_reg_value(&brute).ok()?.into(),
+                REG_SZ | REG_EXPAND_SZ => String::from_reg_value(&brute).ok()?.into(),
+                _ => Value::Null,
             })
         }
     };
