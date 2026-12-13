@@ -81,11 +81,13 @@ describe("App — menu Paramètres → IA", () => {
     );
     // Réponse de Rust après l'écriture : le champ n'y est plus.
     serverSettings(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Configurer le serveur" }));
     fireEvent.change(within(dialog).getByLabelText("Adresse"), {
       target: { value: "http://gpu:8000" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
-    await within(dialog).findByText("Réglages enregistrés.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Suivant" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Terminer" }));
+    await within(dialog).findByText(/Serveur enregistré/);
     expect(within(dialog).queryByText(/n’ont pas pu être lus/)).toBeNull();
   });
 
@@ -96,11 +98,13 @@ describe("App — menu Paramètres → IA", () => {
     render(<App />);
     const dialog = await screen.findByRole("dialog", { name: "Paramètres" });
     serverSettings(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Configurer le serveur" }));
     fireEvent.change(within(dialog).getByLabelText("Adresse"), {
       target: { value: "http://gpu:8000" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
-    await within(dialog).findByText("Réglages enregistrés.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Suivant" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Terminer" }));
+    await within(dialog).findByText(/Serveur enregistré/);
     expect(screen.getByRole("dialog", { name: "Paramètres" })).toBeTruthy();
   });
 });

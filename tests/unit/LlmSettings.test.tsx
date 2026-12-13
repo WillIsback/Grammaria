@@ -69,7 +69,26 @@ describe("LlmSettings — serveur du modèle (application de bureau)", () => {
     expect(screen.queryByText(/trousseau/)).toBeNull();
   });
 
-  it("enregistre l'adresse et la clé, puis vide le champ de la clé", async () => {
+  const configure = { ...base, configured: true, llmTarget: "https://api.example.com" };
+
+  function assistant(adresse?: string, cle?: string) {
+    fireEvent.click(screen.getByRole("button", { name: /Configurer le serveur|Modifier/ }));
+    if (adresse !== undefined)
+      fireEvent.change(screen.getByLabelText("Adresse"), { target: { value: adresse } });
+    fireEvent.click(screen.getByRole("button", { name: "Suivant" }));
+    if (cle !== undefined)
+      fireEvent.change(screen.getByLabelText(/Clé API/), { target: { value: cle } });
+    fireEvent.click(screen.getByRole("button", { name: "Terminer" }));
+  }
+
+  function corps(fetchMock: ReturnType<typeof vi.fn>, n = 0) {
+    const [url, init] = fetchMock.mock.calls[n] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/settings");
+    expect(init.method).toBe("PUT");
+    return JSON.parse(init.body as string);
+  }
+
+  it("un seul bouton au premier lancement ; l'assistant n'écrit qu'à « Terminer »", async () => {
     const saved = {
       ...base,
       configured: true,
@@ -80,78 +99,83 @@ describe("LlmSettings — serveur du modèle (application de bureau)", () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     const onSaved = vi.fn();
     render(<LlmSettings settings={base} onSaved={onSaved} />);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Configurer le serveur",
+    ]);
 
+    fireEvent.click(screen.getByRole("button", { name: "Configurer le serveur" }));
     fireEvent.change(screen.getByLabelText("Adresse"), {
       target: { value: "http://localhost:11434/v1" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Suivant" }));
+    expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/Clé API/), { target: { value: "sk-test" } });
-    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Terminer" }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("/api/settings");
-    expect(init.method).toBe("PUT");
-    expect(JSON.parse(init.body as string)).toEqual({
+    expect(corps(fetchMock)).toEqual({
       llmTarget: "http://localhost:11434/v1",
-      llmDisableThinking: false,
       llmApiKey: "sk-test",
     });
-    expect((screen.getByLabelText(/Clé API/) as HTMLInputElement).value).toBe("");
-    expect((screen.getByLabelText("Adresse") as HTMLInputElement).value).toBe(
-      "http://localhost:11434",
+  });
+
+  it("« Annuler » referme l'assistant sans rien écrire", () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    render(<LlmSettings settings={configure} onSaved={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Modifier" }));
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(screen.getByRole("button", { name: "Modifier" })).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("résumé : adresse, clé, et rappel d'une connexion http hors du poste", () => {
+    const { rerender } = render(
+      <LlmSettings settings={{ ...configure, llmTarget: "http://gpu:8000" }} onSaved={vi.fn()} />,
     );
+    expect(screen.getByText("http://gpu:8000")).toBeTruthy();
+    expect(screen.getByText(/non chiffrée/)).toBeTruthy();
+    rerender(
+      <LlmSettings
+        settings={{ ...configure, llmTarget: "http://localhost:11434" }}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(/non chiffrée/)).toBeNull();
   });
 
   it("une clé laissée vide n'efface pas la clé enregistrée", async () => {
-    const settings = {
-      ...base,
-      configured: true,
-      llmTarget: "https://api.example.com",
-      hasApiKey: true,
-    };
+    const settings = { ...configure, hasApiKey: true };
     const fetchMock = vi.fn(() => jsonResponse(settings));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     render(<LlmSettings settings={settings} onSaved={vi.fn()} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    assistant();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({
-      llmTarget: "https://api.example.com",
-      llmDisableThinking: false,
-    });
+    expect(corps(fetchMock)).toEqual({ llmTarget: "https://api.example.com" });
   });
 
-  it("affiche l'erreur renvoyée par le serveur", async () => {
+  it("affiche l'erreur renvoyée par le serveur et garde l'assistant ouvert", async () => {
     globalThis.fetch = vi.fn(() =>
       jsonResponse({ error: "L'adresse du modèle doit commencer par http:// ou https://." }, false),
     ) as unknown as typeof fetch;
-    render(<LlmSettings settings={{ ...base, llmTarget: "ftp://x" }} onSaved={vi.fn()} />);
-    fireEvent.submit(screen.getByRole("form", { name: "Serveur du modèle" }));
+    render(<LlmSettings settings={base} onSaved={vi.fn()} />);
+    assistant("http://x");
     await waitFor(() => expect(screen.getByText(/doit commencer par http/)).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Terminer" })).toBeTruthy();
   });
 
   // Issue #10 : le raisonnement du modèle rendait la correction ~7 fois plus lente.
-  it("envoie le choix « couper le raisonnement » (coché par défaut)", async () => {
-    const settings = {
-      ...base,
-      configured: true,
-      llmTarget: "http://gpu:8000",
-      llmDisableThinking: true,
-    };
+  it("« Avancé » : couper le raisonnement s'enregistre aussitôt", async () => {
+    const settings = { ...configure, llmDisableThinking: true };
     const fetchMock = vi.fn(() => jsonResponse(settings));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     render(<LlmSettings settings={settings} onSaved={vi.fn()} />);
-
     const box = screen.getByRole("checkbox", {
       name: /Couper le raisonnement/,
     }) as HTMLInputElement;
     expect(box.checked).toBe(true);
     fireEvent.click(box);
-    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
-
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(init.body as string).llmDisableThinking).toBe(false);
+    expect(corps(fetchMock)).toEqual({ llmDisableThinking: false });
   });
 });
