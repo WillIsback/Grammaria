@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type {
   FormeChoix,
   Intervention,
@@ -199,6 +199,20 @@ export function Output({
   useEffect(() => {
     if (formeChoisie) copyRef.current?.focus();
   }, [formeChoisie]);
+  // Bulle (#178) : Entrée remplace dès que le texte corrigé arrive.
+  const avecTexte = Boolean(outputText);
+  useEffect(() => {
+    if (bulle && avecTexte) copyRef.current?.focus();
+  }, [bulle, avecTexte]);
+  // Bulle : flèches gauche / droite entre les boutons d'action.
+  const fleches = (e: KeyboardEvent<HTMLDivElement>) => {
+    const pas = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+    if (!bulle || !pas) return;
+    const boutons = [...e.currentTarget.querySelectorAll("button")];
+    const i = boutons.indexOf(document.activeElement as HTMLButtonElement);
+    boutons[(i + pas + boutons.length) % boutons.length]?.focus();
+    e.preventDefault();
+  };
 
   const copyClass = `flex items-center justify-center gap-2 py-2.5
     bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-semibold
@@ -470,6 +484,10 @@ export function Output({
                   <div className="mt-3">{message}</div>
                   {/* Dans la bulle, les boutons restent visibles quand le texte défile (#175). */}
                   <div
+                    role="toolbar"
+                    aria-label="Actions"
+                    tabIndex={-1}
+                    onKeyDown={fleches}
                     className={`mt-3 flex gap-3 ${bulle ? "sticky bottom-0 py-2 bg-white dark:bg-gray-900" : ""}`}
                   >
                     {actions}
