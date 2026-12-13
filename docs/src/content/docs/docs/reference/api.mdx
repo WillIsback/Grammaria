@@ -418,7 +418,7 @@ Le format ne contient que des nombres entiers positifs, des booléens et des cha
 | `regles[].categorie` | identifiant de catégorie du moteur (`[A-Z0-9_]*`) |
 | `regles[].groupe`, `etat` | `suivie` ou `comparaison` ; état du cycle (`observee`, `signalee`, `travaillee`, `acquise`), `null` pour la comparaison |
 | `regles[].semainePivot`, `semaineAcquisition` | semaines relatives (`null` : jamais acquise) |
-| `regles[].tirage`, `semaineSignalement` | version 2, facultatifs : groupe tiré des [règles témoins](/docs/exploiter/configuration/#règles-témoins) (`travaillee` ou `differee`), quand le tirage est actif ; semaine relative du premier signalement, début du différé |
+| `temoins` | version 2, seulement quand le tirage des [règles témoins](/docs/exploiter/configuration/#règles-témoins) est actif : par règle signalée, `regle`, `tirage` (`travaillee` ou `differee`), `semaineSignalement`, et les volumes `avant` (jusqu'au signalement) et `fenetre` (les 21 jours suivants) |
 | `regles[].avant`, `depuis`, `suffisant` | volumes de la [mesure](#mesure--ce-que-changent-les-astuces) ; les taux s'en déduisent |
 | `synthese` | les totaux de la mesure |
 

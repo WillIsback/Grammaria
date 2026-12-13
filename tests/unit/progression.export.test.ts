@@ -84,24 +84,26 @@ describe("construireExport — règles témoins (#94)", () => {
       now: jour(31),
     });
 
-  it("porte le groupe tiré des règles du cycle et la semaine du premier signalement", () => {
+  it("liste les règles témoins : groupe tiré, avant le signalement et fenêtre du différé", () => {
     activerTemoins(true);
     const exp = exporter();
     expect(validerExport(exp).ok).toBe(true);
-    expect(exp.regles[0]).toMatchObject({
-      tirage: groupeDe("PAIRE:a/à", PARTICIPANT),
-      semaineSignalement: 1,
-    });
-    expect(exp.regles[1].tirage).toBe(groupeDe("ACCORD_SUJET_VERBE", PARTICIPANT));
-    expect(exp.regles[2]).not.toHaveProperty("tirage");
+    // Signalée au jour 8 : avant = jours 0 à 8, fenêtre = 21 jours suivants (jours 9 à 29).
+    expect(exp.temoins).toEqual([
+      {
+        regle: "PAIRE:a/à",
+        tirage: groupeDe("PAIRE:a/à", PARTICIPANT),
+        semaineSignalement: 1,
+        avant: { textes: 9, mots: 1350, fautes: 3 },
+        fenetre: { textes: 21, mots: 3150, fautes: 2 },
+      },
+    ]);
   });
 
-  it("sans tirage actif, aucun groupe ; un export de version 1 reste valide", () => {
+  it("sans tirage actif, pas de liste ; un export de version 1 reste valide", () => {
     const exp = exporter();
-    expect(exp.regles.some((r) => "tirage" in r)).toBe(false);
-    const v1 = { ...structuredClone(exp), version: 1 };
-    for (const r of v1.regles) delete r.semaineSignalement;
-    expect(validerExport(v1).ok).toBe(true);
+    expect(exp).not.toHaveProperty("temoins");
+    expect(validerExport({ ...exp, version: 1 }).ok).toBe(true);
   });
 });
 
@@ -243,7 +245,10 @@ describe("validerExport : refuse tout ce qui sort du format", () => {
     ["champ manquant", (e) => delete e.synthese.acquises.restees],
     ["mauvais format", (e) => (e.format = "autre")],
     ["mauvaise version", (e) => (e.version = 3)],
-    ["tirage inconnu", (e) => (e.regles[0].tirage = "aucun" as never)],
+    [
+      "champ inconnu dans une règle",
+      (e) => ((e.regles[0] as never as Record<string, number>).tirage = 1),
+    ],
     ["plateforme inconnue", (e) => (e.plateforme = "mac de Jean")],
     ["participant en majuscules", (e) => (e.participant = PARTICIPANT.toUpperCase())],
     ["participant dérivé d'un nom", (e) => (e.participant = "jean.dupont@example.com")],
