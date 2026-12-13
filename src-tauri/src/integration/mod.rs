@@ -17,37 +17,26 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::thread::sleep;
-use std::time::Duration;
 
-use enigo::{Direction, Enigo, Key, Keyboard};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{
-    AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
-};
+use tauri::{AppHandle, Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_clipboard_manager::ClipboardExt;
-use tauri_plugin_global_shortcut::{
-    Code, GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState,
-};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
 use crate::applications::{self, Application};
 use crate::logs;
+use bulle::{bulle_seulement, echap, terminer, HAUTEUR_BULLE, LARGEUR_BULLE};
+use capture::{capturer, Capture};
+
+mod bulle; // Fenêtre de la bulle (#161).
+mod capture; // Copie de la sélection et presse-papiers (#160).
 
 pub const FICHIER: &str = "integration.json";
 /// Argument du lancement avec la session : la fenêtre reste cachée.
 pub const ARG_ARRIERE_PLAN: &str = "--arriere-plan";
 const ICONE: &str = "grammaria";
-const BULLE: &str = "bulle";
-const LARGEUR_BULLE: f64 = 440.0;
-/// Hauteur de départ et bornes ; la bulle s'ajuste ensuite à son contenu (#175).
-const HAUTEUR_BULLE: (f64, f64, f64) = (160.0, 96.0, 560.0);
-/// Échap ferme la bulle même quand le gestionnaire de fenêtres lui refuse le focus (#174).
-fn echap() -> Shortcut {
-    Shortcut::new(None, Code::Escape)
-}
 
 /// Réglages d'intégration, tous coupés par défaut.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,12 +59,6 @@ pub enum Selection {
     Texte { texte: String },
     Vide,
     Refusee { application: String },
-}
-
-struct Capture {
-    selection: Selection,
-    /// Presse-papiers d'avant la copie, rendu à la fin (texte seulement).
-    origine: Option<String>,
 }
 
 /// Vrai sous Wayland : ni raccourci global ni copier-coller simulé.
@@ -221,168 +204,6 @@ fn lire_raccourci(texte: &str) -> Result<Shortcut, String> {
         .map_err(|_| format!("Raccourci « {texte} » invalide (ex. Ctrl+Shift+Space)."))
 }
 
-/// Raccourci pressé : copie la sélection si l'application est autorisée, puis ouvre la bulle.
-fn capturer(app: &AppHandle) {
-    let etat = app.state::<Integration>();
-    let autorisees = etat.reglages().applications;
-    let capture = match applications::premier_plan() {
-        Some(id) if applications::autorisee(&id, &autorisees) => copier_selection(app),
-        id => Capture {
-            selection: Selection::Refusee {
-                application: id.map(|id| applications::nom(&id)).unwrap_or_default(),
-            },
-            origine: None,
-        },
-    };
-    *etat.capture.lock().unwrap_or_else(|e| e.into_inner()) = Some(capture);
-    if let Err(erreur) = ouvrir_bulle(app) {
-        logs::ecrire(
-            logs::Niveau::Erreur,
-            "intégration",
-            &format!("Bulle : {erreur}"),
-        );
-    }
-}
-
-/// Ctrl+C simulé, puis lecture du presse-papiers (vidé avant, pour savoir si la copie a eu lieu).
-fn copier_selection(app: &AppHandle) -> Capture {
-    let presse_papiers = app.clipboard();
-    let origine = presse_papiers.read_text().ok();
-    let _ = presse_papiers.clear();
-    if let Err(erreur) = combinaison('c') {
-        logs::ecrire(
-            logs::Niveau::Erreur,
-            "intégration",
-            &format!("Copie : {erreur}"),
-        );
-    }
-    for _ in 0..15 {
-        sleep(Duration::from_millis(30));
-        if let Ok(copie) = presse_papiers.read_text() {
-            if !copie.trim().is_empty() {
-                return Capture {
-                    selection: Selection::Texte { texte: copie },
-                    origine,
-                };
-            }
-        }
-    }
-    rendre_presse_papiers(app, origine);
-    Capture {
-        selection: Selection::Vide,
-        origine: None,
-    }
-}
-
-/// Ctrl + `lettre`, après avoir relâché les modificateurs restés enfoncés.
-fn combinaison(lettre: char) -> Result<(), String> {
-    let mut clavier = Enigo::new(&enigo::Settings::default()).map_err(|e| e.to_string())?;
-    for touche in [Key::Shift, Key::Alt, Key::Meta] {
-        let _ = clavier.key(touche, Direction::Release);
-    }
-    clavier
-        .key(Key::Control, Direction::Press)
-        .map_err(|e| e.to_string())?;
-    let frappe = clavier.key(Key::Unicode(lettre), Direction::Click);
-    clavier
-        .key(Key::Control, Direction::Release)
-        .map_err(|e| e.to_string())?;
-    frappe.map_err(|e| e.to_string())
-}
-
-fn rendre_presse_papiers(app: &AppHandle, origine: Option<String>) {
-    let presse_papiers = app.clipboard();
-    let _ = match origine {
-        Some(texte) => presse_papiers.write_text(texte),
-        None => presse_papiers.clear(),
-    };
-}
-
-/// Bulle sans bordure près du curseur (#161), recréée à chaque raccourci.
-fn ouvrir_bulle(app: &AppHandle) -> tauri::Result<()> {
-    if let Some(ancienne) = app.get_webview_window(BULLE) {
-        ancienne.destroy()?;
-    }
-    // Placée pour tenir à l'écran à sa hauteur maximale : l'ajuster ne la déplace pas.
-    let (largeur, (hauteur, _, hauteur_max)) = (LARGEUR_BULLE, HAUTEUR_BULLE);
-    let mut position = (100.0, 100.0);
-    if let Ok(curseur) = app.cursor_position() {
-        if let Ok(Some(ecran)) = app.monitor_from_point(curseur.x, curseur.y) {
-            let echelle = ecran.scale_factor();
-            let (ox, oy) = (f64::from(ecran.position().x), f64::from(ecran.position().y));
-            let largeur_ecran = f64::from(ecran.size().width) / echelle;
-            let hauteur_ecran = f64::from(ecran.size().height) / echelle;
-            let (cx, cy) = ((curseur.x - ox) / echelle, (curseur.y - oy) / echelle);
-            position = (
-                ox / echelle + (cx + 12.0).min(largeur_ecran - largeur).max(0.0),
-                oy / echelle + (cy + 12.0).min(hauteur_ecran - hauteur_max).max(0.0),
-            );
-        }
-    }
-    let page = WebviewUrl::App("index.html?vue=bulle".into());
-    let bulle = crate::proteger(WebviewWindowBuilder::new(app, BULLE, page))
-        .title("Grammaria")
-        .decorations(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .resizable(false)
-        .inner_size(largeur, hauteur)
-        .position(position.0, position.1)
-        .focused(true)
-        .build()?;
-    // Le gestionnaire de fenêtres peut ignorer `focused` : on redemande, et Échap
-    // est pris au niveau du système le temps de la bulle.
-    std::thread::spawn(move || {
-        for _ in 0..3 {
-            sleep(Duration::from_millis(80));
-            if bulle.is_focused().unwrap_or(true) || bulle.set_focus().is_err() {
-                break;
-            }
-        }
-    });
-    let _ = app.global_shortcut().register(echap());
-    Ok(())
-}
-
-fn bulle_seulement(fenetre: &WebviewWindow) -> Result<(), String> {
-    (fenetre.label() == BULLE)
-        .then_some(())
-        .ok_or_else(|| "Réservé à la bulle.".into())
-}
-
-/// Ferme la bulle, puis rend le presse-papiers d'origine (après `texte` recollé s'il y en a un).
-fn terminer(app: &AppHandle, texte: Option<String>) {
-    let origine = app
-        .state::<Integration>()
-        .capture
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take()
-        .and_then(|c| c.origine);
-    if let Some(bulle) = app.get_webview_window(BULLE) {
-        let _ = bulle.destroy();
-    }
-    let _ = app.global_shortcut().unregister(echap());
-    let app = app.clone();
-    std::thread::spawn(move || {
-        if let Some(texte) = texte {
-            // Le temps que l'application d'origine reprenne le focus.
-            sleep(Duration::from_millis(200));
-            if app.clipboard().write_text(texte).is_ok() {
-                if let Err(erreur) = combinaison('v') {
-                    logs::ecrire(
-                        logs::Niveau::Erreur,
-                        "intégration",
-                        &format!("Collage : {erreur}"),
-                    );
-                }
-                sleep(Duration::from_millis(300));
-            }
-        }
-        rendre_presse_papiers(&app, origine);
-    });
-}
-
 fn creer_icone(app: &AppHandle) -> tauri::Result<()> {
     let ouvrir = MenuItem::with_id(app, "ouvrir", "Ouvrir Grammaria", true, None::<&str>)?;
     let quitter = MenuItem::with_id(app, "quitter", "Quitter", true, None::<&str>)?;
@@ -510,7 +331,12 @@ mod tests {
         .unwrap();
         assert_eq!(refus, r#"{"etat":"refusee","application":"gedit"}"#);
         // Aucun appel au journal technique ne reçoit la sélection.
-        let source = include_str!("integration.rs");
+        let source = [
+            include_str!("mod.rs"),
+            include_str!("capture.rs"),
+            include_str!("bulle.rs"),
+        ]
+        .concat();
         for ligne in source.lines().filter(|l| l.contains("logs::ecrire")) {
             assert!(!ligne.contains("texte"), "{ligne}");
         }
