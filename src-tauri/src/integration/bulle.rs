@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder}
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut};
 
-use super::capture::{combinaison, rendre_presse_papiers};
+use super::capture::{combinaison, rendre_presse_papiers, Source};
 use super::Integration;
 use crate::logs;
 
@@ -18,21 +18,23 @@ pub(super) fn echap() -> Shortcut {
     Shortcut::new(None, Code::Escape)
 }
 
-/// Bulle sans bordure près du curseur (#161), recréée à chaque raccourci.
-pub(super) fn ouvrir_bulle(app: &AppHandle) -> tauri::Result<()> {
+/// Bulle sans bordure près du curseur (#161) ou de `point` (champ d'une extension,
+/// #163), recréée à chaque demande.
+pub(super) fn ouvrir_bulle(app: &AppHandle, point: Option<(f64, f64)>) -> tauri::Result<()> {
     if let Some(ancienne) = app.get_webview_window(BULLE) {
         ancienne.destroy()?;
     }
     // Placée pour tenir à l'écran à sa hauteur maximale : l'ajuster ne la déplace pas.
     let (largeur, (hauteur, _, hauteur_max)) = (LARGEUR_BULLE, HAUTEUR_BULLE);
     let mut position = (100.0, 100.0);
-    if let Ok(curseur) = app.cursor_position() {
-        if let Ok(Some(ecran)) = app.monitor_from_point(curseur.x, curseur.y) {
+    let curseur = point.or_else(|| app.cursor_position().ok().map(|c| (c.x, c.y)));
+    if let Some((x, y)) = curseur {
+        if let Ok(Some(ecran)) = app.monitor_from_point(x, y) {
             let echelle = ecran.scale_factor();
             let (ox, oy) = (f64::from(ecran.position().x), f64::from(ecran.position().y));
             let largeur_ecran = f64::from(ecran.size().width) / echelle;
             let hauteur_ecran = f64::from(ecran.size().height) / echelle;
-            let (cx, cy) = ((curseur.x - ox) / echelle, (curseur.y - oy) / echelle);
+            let (cx, cy) = ((x - ox) / echelle, (y - oy) / echelle);
             position = (
                 ox / echelle + (cx + 12.0).min(largeur_ecran - largeur).max(0.0),
                 oy / echelle + (cy + 12.0).min(hauteur_ecran - hauteur_max).max(0.0),
@@ -71,18 +73,24 @@ pub(super) fn bulle_seulement(fenetre: &WebviewWindow) -> Result<(), String> {
 }
 
 /// Ferme la bulle, puis rend le presse-papiers d'origine (après `texte` recollé s'il y en a un).
+/// Extension (#163) : `texte` repart par le canal, le presse-papiers n'est pas touché.
 pub(super) fn terminer(app: &AppHandle, texte: Option<String>) {
-    let origine = app
+    let source = app
         .state::<Integration>()
         .capture
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .take()
-        .and_then(|c| c.origine);
+        .map(|c| c.source);
     if let Some(bulle) = app.get_webview_window(BULLE) {
         let _ = bulle.destroy();
     }
     let _ = app.global_shortcut().unregister(echap());
+    let origine = match source {
+        Some(Source::Extension(canal)) => return drop(canal.send(texte)),
+        Some(Source::PressePapiers(origine)) => origine,
+        None => None,
+    };
     let app = app.clone();
     std::thread::spawn(move || {
         if let Some(texte) = texte {

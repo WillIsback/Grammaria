@@ -27,6 +27,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, S
 
 use crate::applications::{self, Application};
 use crate::logs;
+use crate::natif::{self, Motif, Reponse, Requete};
 use bulle::{bulle_seulement, echap, terminer, HAUTEUR_BULLE, LARGEUR_BULLE};
 use capture::{capturer, Capture};
 
@@ -222,6 +223,31 @@ fn creer_icone(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Demande d'une extension (#163) : application autorisée, puis la bulle près du
+/// champ ; attend le texte accepté (`annule` si la bulle est fermée sans lui).
+pub fn depuis_extension(app: &AppHandle, requete: Requete) -> Reponse {
+    let Requete::Corriger {
+        texte,
+        rect,
+        application,
+    } = requete;
+    if let Err(refus) = natif::verifier(
+        &application,
+        &app.state::<Integration>().reglages().applications,
+    ) {
+        return refus;
+    }
+    if texte.trim().is_empty() {
+        return Reponse::refus(Motif::Vide);
+    }
+    let (canal, reception) = std::sync::mpsc::channel();
+    capture::depuis_extension(app, texte, rect.map(|r| (r.x, r.y + r.hauteur)), canal);
+    match reception.recv() {
+        Ok(Some(texte)) => Reponse::Remplacer { texte },
+        _ => Reponse::Annule,
+    }
+}
+
 /// Réglages d'intégration, pour la rubrique Applications des Paramètres.
 #[tauri::command]
 pub fn integration_reglages(etat: State<'_, Integration>) -> Reglages {
@@ -335,6 +361,7 @@ mod tests {
             include_str!("mod.rs"),
             include_str!("capture.rs"),
             include_str!("bulle.rs"),
+            include_str!("../natif.rs"),
         ]
         .concat();
         for ligne in source.lines().filter(|l| l.contains("logs::ecrire")) {

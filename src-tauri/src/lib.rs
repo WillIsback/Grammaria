@@ -27,12 +27,18 @@ mod export;
 mod integration;
 mod llm;
 mod logs;
+mod natif;
 mod store;
 mod trousseau;
 mod update;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Lancée par un navigateur comme hôte natif (#163) : relais seulement,
+    // ni fenêtre ni instance unique.
+    if natif::mode_hote(&std::env::args().collect::<Vec<_>>()) {
+        return natif::hote();
+    }
     tauri::Builder::default()
         // Un second lancement remet la fenêtre existante au premier plan.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -177,6 +183,10 @@ pub fn run() {
                 .ok_or("fenêtre principale absente de tauri.conf.json")?
                 .clone();
             let mut fenetre = proteger(WebviewWindowBuilder::from_config(app, &config)?);
+            // Extensions de navigateur (#163) ; l'autotest ne touche pas aux navigateurs.
+            if autotest.is_none() {
+                natif::demarrer(app.handle(), &data_dir);
+            }
             if let Some(autotest) = autotest {
                 app.add_capability(autotest::CAPABILITY)?;
                 app.manage(autotest);
