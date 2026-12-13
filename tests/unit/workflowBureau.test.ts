@@ -25,7 +25,7 @@ describe("workflow build-desktop (bureau sans Bun)", () => {
     expect(build).not.toMatch(/grammaria-server|setup-bun|\bbun /);
   });
 
-  it("lance l'autotest sur le binaire produit, sous Linux et sous Windows", () => {
+  it("lance l'autotest sur le binaire produit, sous Linux, Windows et macOS", () => {
     const variable = /VARIABLE_SORTIE: &str = "([A-Z_]+)"/.exec(autotestRs)?.[1];
     expect(variable).toBe("GRAMMARIA_AUTOTEST_OUT");
     const port = /ADRESSE_MODELE: &str = "http:\/\/127\.0\.0\.1:(\d+)"/.exec(autotestRs)?.[1];
@@ -50,7 +50,13 @@ describe("workflow build-desktop (bureau sans Bun)", () => {
     expect(windows).toContain("$app.ExitCode");
     expect(Number(/WaitForExit\((\d+)\)/.exec(windows)?.[1]) / 1000).toBeGreaterThan(delai);
 
-    for (const e of [linux, windows]) {
+    // Issue #104 : macOS expérimental, binaire du paquet .app universel.
+    const mac = etape(build, "Autotest — application réelle (macOS");
+    expect(mac).toContain(`${variable}="$dir/autotest.json"`);
+    expect(mac).toContain("release/bundle/macos/Grammaria.app/Contents/MacOS/grammaria");
+    expect(Number(/seq 1 (\d+)\); do\n\s+kill -0/.exec(mac)?.[1])).toBeGreaterThan(delai);
+
+    for (const e of [linux, windows, mac]) {
       expect(e).toMatch(/timeout-minutes: \d+/);
       expect(e).toContain("steps.build.outcome == 'success'");
     }
@@ -111,6 +117,8 @@ describe("workflows ci et release", () => {
   it("écrit le manifeste de mise à jour avec Node, sans Bun, après contrôle des sommes", () => {
     expect(release).toContain("node scripts/desktop/update-manifest.ts");
     expect(release).not.toMatch(/setup-bun|\bbun /);
-    expect(release).toContain("sha256sum --check --strict SHA256SUMS-linux SHA256SUMS-windows");
+    expect(release).toContain(
+      "sha256sum --check --strict SHA256SUMS-linux SHA256SUMS-windows SHA256SUMS-macos",
+    );
   });
 });

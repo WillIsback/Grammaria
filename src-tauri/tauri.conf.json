@@ -51,7 +51,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "appimage", "nsis", "msi"],
+    "targets": ["deb", "appimage", "nsis", "msi", "app", "dmg"],
     "publisher": "Grammaria",
     "category": "Productivity",
     "shortDescription": "Correcteur de français qui suit vos fautes récurrentes",
@@ -74,6 +74,9 @@
       "deb": {
         "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"]
       }
+    },
+    "macOS": {
+      "signingIdentity": "-"
     },
     "windows": {
       "nsis": {

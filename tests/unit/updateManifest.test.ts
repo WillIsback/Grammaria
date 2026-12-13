@@ -8,6 +8,7 @@ const root = join(import.meta.dirname, "../..");
 const signatures = [
   { name: "Grammaria_0.3.0_amd64.AppImage.sig", signature: "c2lnLWxpbnV4\n" },
   { name: "Grammaria_0.3.0_x64-setup.exe.sig", signature: "c2lnLXdpbmRvd3M=\n" },
+  { name: "Grammaria_0.3.0_universal_experimental.app.tar.gz.sig", signature: "c2lnLW1hYw==\n" },
 ];
 const options = {
   tag: "v0.3.0",
@@ -35,6 +36,23 @@ describe("manifeste de mise à jour (latest.json)", () => {
     expect(manifest.platforms["windows-x86_64-nsis"]).toEqual(manifest.platforms["windows-x86_64"]);
   });
 
+  // Issue #104 : une archive universelle sert les deux architectures de Mac.
+  it("annonce l'archive .app universelle pour Apple Silicon et Intel", () => {
+    const { platforms } = buildUpdateManifest(options);
+    const mac = {
+      signature: "c2lnLW1hYw==",
+      url: "https://github.com/WillIsback/Grammaria/releases/download/v0.3.0/Grammaria_0.3.0_universal_experimental.app.tar.gz",
+    };
+    for (const cle of [
+      "darwin-aarch64",
+      "darwin-x86_64",
+      "darwin-aarch64-app",
+      "darwin-x86_64-app",
+    ]) {
+      expect(platforms[cle]).toEqual(mac);
+    }
+  });
+
   it("n'y met ni le MSI ni le .deb, qui ne se mettent pas à jour seuls", () => {
     const manifest = buildUpdateManifest({
       ...options,
@@ -45,6 +63,10 @@ describe("manifeste de mise à jour (latest.json)", () => {
       ],
     });
     expect(Object.keys(manifest.platforms).sort()).toEqual([
+      "darwin-aarch64",
+      "darwin-aarch64-app",
+      "darwin-x86_64",
+      "darwin-x86_64-app",
       "linux-x86_64",
       "linux-x86_64-appimage",
       "windows-x86_64",
@@ -61,10 +83,10 @@ describe("manifeste de mise à jour (latest.json)", () => {
 
   it("refuse une release incomplète ou une signature vide", () => {
     expect(() => buildUpdateManifest({ ...options, signatures: [signatures[0]] })).toThrow(
-      /absente pour : windows/,
+      /absente pour : windows, darwin/,
     );
     expect(() => buildUpdateManifest({ ...options, signatures: [] })).toThrow(
-      /absente pour : linux, windows/,
+      /absente pour : linux, windows, darwin/,
     );
     expect(() =>
       buildUpdateManifest({
