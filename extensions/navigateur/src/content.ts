@@ -1,10 +1,10 @@
 /**
- * Script injecté dans le cadre du champ, à la demande seulement (#163) : lit
- * le champ actif, écrit le texte accepté, affiche les avis. N'envoie rien
- * lui-même : seul le script d'arrière-plan parle à Grammaria.
+ * Injecté dans le cadre du champ, à la demande seulement (#163) : lit le champ actif,
+ * écrit le texte accepté, affiche les avis. Seul l'arrière-plan parle à Grammaria.
  */
 import { api } from "./api";
 import { ecrireChamp, lireChamp, type Lecture } from "./champ";
+import { MESSAGES } from "./messages";
 
 function afficherAvis(texte: string) {
   const hote = document.createElement("grammaria-avis");
@@ -31,8 +31,7 @@ if (!global.grammariaPret) {
       if ("avis" in lecture) afficherAvis(lecture.avis);
       repondre(lu && { texte: lu.texte, rect: lu.rect });
     } else if (message.type === "ecrire" && lu) {
-      if (!ecrireChamp(lu, message.texte ?? ""))
-        afficherAvis("le champ a changé pendant la correction : rien n'est remplacé.");
+      if (!ecrireChamp(lu, message.texte ?? "")) afficherAvis(MESSAGES.change);
       lu = null;
     } else if (message.type === "avis") afficherAvis(message.texte ?? "");
   });

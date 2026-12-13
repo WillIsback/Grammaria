@@ -18,8 +18,7 @@ pub(super) fn echap() -> Shortcut {
     Shortcut::new(None, Code::Escape)
 }
 
-/// Bulle sans bordure près du curseur (#161) ou de `point` (champ d'une extension,
-/// #163), recréée à chaque demande.
+/// Bulle sans bordure près du curseur (#161) ou de `point` (#163), recréée à chaque demande.
 pub(super) fn ouvrir_bulle(app: &AppHandle, point: Option<(f64, f64)>) -> tauri::Result<()> {
     if let Some(ancienne) = app.get_webview_window(BULLE) {
         ancienne.destroy()?;
@@ -81,15 +80,14 @@ pub(super) fn terminer(app: &AppHandle, texte: Option<String>) {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .take()
-        .map(|c| c.source);
+        .map_or(Source::PressePapiers(None), |c| c.source);
     if let Some(bulle) = app.get_webview_window(BULLE) {
         let _ = bulle.destroy();
     }
     let _ = app.global_shortcut().unregister(echap());
     let origine = match source {
-        Some(Source::Extension(canal)) => return drop(canal.send(texte)),
-        Some(Source::PressePapiers(origine)) => origine,
-        None => None,
+        Source::Extension(canal) => return drop(canal.send(texte)),
+        Source::PressePapiers(origine) => origine,
     };
     let app = app.clone();
     std::thread::spawn(move || {
