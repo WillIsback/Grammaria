@@ -278,11 +278,18 @@ pub fn manifeste(exe: &Path, gecko: bool) -> Value {
 
 /// Dossiers des manifestes présents ; vrai : Firefox ou Thunderbird.
 fn destinations(maison: &Path) -> Vec<(bool, PathBuf)> {
+    // Chromium suit XDG_CONFIG_HOME s'il est défini (absolu), sinon ~/.config.
+    let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+    let xdg = xdg.filter(|p| p.is_absolute());
+    let chemin = |d: &str| match (d.strip_prefix(".config/"), &xdg) {
+        (Some(reste), Some(config)) => config.join(reste),
+        _ => maison.join(d),
+    };
     let present = |d: &&&str| {
         let thunderbird = d.contains("ozilla") && maison.join(THUNDERBIRD).is_dir();
-        thunderbird || maison.join(d).parent().is_some_and(Path::is_dir)
+        thunderbird || chemin(d).parent().is_some_and(Path::is_dir)
     };
-    let dossier = |d: &&str| (d.contains("ozilla"), maison.join(d));
+    let dossier = |d: &&str| (d.contains("ozilla"), chemin(d));
     DOSSIERS.iter().filter(present).map(dossier).collect()
 }
 
