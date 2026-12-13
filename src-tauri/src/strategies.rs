@@ -228,9 +228,10 @@ fn lire_systeme() -> (Strategies, Vec<&'static str>) {
     }
 }
 
+/// Aucune source ailleurs (macOS) : aucune stratégie.
 #[cfg(not(any(windows, target_os = "linux")))]
 fn lire_systeme() -> (Strategies, Vec<&'static str>) {
-    Default::default()
+    Strategies::depuis(&[])
 }
 
 /// Stratégies lues au démarrage, pour les Paramètres.
