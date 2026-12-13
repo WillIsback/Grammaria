@@ -29,6 +29,23 @@ const CLE_MAX: usize = 40;
 /// autotest, un dossier à côté des données isolées.
 pub struct DossierExport(pub Option<PathBuf>);
 
+/// Téléchargements du système, sinon `~/Downloads` s'il existe, sinon le dossier
+/// personnel (#172 : Linux sans `XDG_DOWNLOAD_DIR` dans `user-dirs.dirs`).
+pub fn dossier_par_defaut(
+    telechargements: Option<PathBuf>,
+    maison: Option<PathBuf>,
+) -> Option<PathBuf> {
+    telechargements.or_else(|| {
+        let maison = maison?;
+        let downloads = maison.join("Downloads");
+        Some(if downloads.is_dir() {
+            downloads
+        } else {
+            maison
+        })
+    })
+}
+
 /// Forme générale d'une valeur de l'export.
 fn forme_valide(valeur: &Value, profondeur: usize) -> bool {
     if profondeur > PROFONDEUR_MAX {
@@ -108,6 +125,27 @@ pub async fn export_beta_enregistrer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repli_sans_dossier_telechargements() {
+        let maison = tempfile::tempdir().unwrap();
+        let racine = maison.path().to_path_buf();
+        let systeme = Some(PathBuf::from("/autre/Téléchargements"));
+        assert_eq!(
+            dossier_par_defaut(systeme.clone(), Some(racine.clone())),
+            systeme
+        );
+        assert_eq!(
+            dossier_par_defaut(None, Some(racine.clone())),
+            Some(racine.clone())
+        );
+        std::fs::create_dir(racine.join("Downloads")).unwrap();
+        assert_eq!(
+            dossier_par_defaut(None, Some(racine.clone())),
+            Some(racine.join("Downloads"))
+        );
+        assert_eq!(dossier_par_defaut(None, None), None);
+    }
 
     const PARTICIPANT: &str = "0123456789abcdef0123456789abcdef";
 

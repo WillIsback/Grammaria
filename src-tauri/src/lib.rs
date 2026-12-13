@@ -124,7 +124,10 @@ pub fn run() {
             // Autotest : à côté des données isolées.
             app.manage(export::DossierExport(match &autotest {
                 Some(_) => Some(data_dir.join("telechargements")),
-                None => app.path().download_dir().ok(),
+                None => export::dossier_par_defaut(
+                    app.path().download_dir().ok(),
+                    app.path().home_dir().ok(),
+                ),
             }));
             app.manage(db::Db::new(data_dir.join(db::JOURNAL_FILE)));
             // Clé API dans le trousseau du système. Autotest : une entrée à
