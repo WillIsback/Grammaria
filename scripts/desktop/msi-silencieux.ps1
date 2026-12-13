@@ -1,16 +1,18 @@
 <#
 .SYNOPSIS
   Vérifie le .msi de Grammaria en mode silencieux (#100) : installation par machine,
-  lancement, mise à jour par un second .msi, désinstallation. À lancer en administrateur
-  sur une VM Windows 11 propre. Sortie non nulle au premier échec ; journaux msiexec
-  dans -Journaux.
+  lancement, mise à jour par un second .msi, désinstallation. En administrateur, sur un
+  poste sans Grammaria (runner windows-latest de build-desktop). -Precedente : -Msi est
+  une release antérieure au lot 0.11.0, sans hôte natif ni stratégies. Sortie non nulle
+  au premier échec ; journaux msiexec dans -Journaux.
 .EXAMPLE
   .\msi-silencieux.ps1 -Msi .\Grammaria_0.11.0-1_x64_fr-FR.msi -MiseAJour .\Grammaria_0.11.0-2_x64_fr-FR.msi
 #>
 param(
   [Parameter(Mandatory)][string]$Msi,
   [Parameter(Mandatory)][string]$MiseAJour,
-  [string]$Journaux = "$env:TEMP\grammaria-msi"
+  [string]$Journaux = "$env:TEMP\grammaria-msi",
+  [switch]$Precedente
 )
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $Journaux | Out-Null
@@ -35,28 +37,33 @@ function Get-Installation {
   @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
     Where-Object DisplayName -eq 'Grammaria')
 }
-function Test-Installe {
+function Test-Installe([switch]$Complet) {
   Assert-Condition (Test-Path $exe) "$exe présent"
+  Assert-Condition ((Get-Installation).Count -eq 1) "une seule installation : $((Get-Installation).DisplayVersion)"
+  if (-not $Complet) { return }
   foreach ($cle in $cles) {
     $manifeste = (Get-ItemProperty $cle -ErrorAction SilentlyContinue).'(default)'
     Assert-Condition ($manifeste -and (Test-Path $manifeste)) "$cle -> $manifeste"
   }
   $s = Get-ItemProperty $strategies -ErrorAction SilentlyContinue
   Assert-Condition ($s.DemarrageSession -eq 1 -and $s.MisesAJour -eq 0) 'stratégies DemarrageSession=1 et MisesAJour=0'
-  Assert-Condition ((Get-Installation).Count -eq 1) "une seule installation : $((Get-Installation).DisplayVersion)"
 }
+$donnees = Join-Path $env:APPDATA 'fr.willisback.grammaria'
+
 
 Invoke-Msiexec 'installation' @('/i', "`"$((Resolve-Path $Msi).Path)`"", 'AUTOSTART=1', 'NOUPDATE=1')
-Test-Installe
+Test-Installe -Complet:(-not $Precedente)
 $avant = (Get-Installation).DisplayVersion
 
 $app = Start-Process $exe -PassThru
 Start-Sleep -Seconds 10
 Assert-Condition (-not $app.HasExited) 'Grammaria toujours lancé après 10 s'
 Stop-Process -Id $app.Id -Force
+Assert-Condition (Test-Path $donnees) "données du compte dans $donnees"
 
 Invoke-Msiexec 'mise-a-jour' @('/i', "`"$((Resolve-Path $MiseAJour).Path)`"", 'AUTOSTART=1', 'NOUPDATE=1')
-Test-Installe
+Test-Installe -Complet
+Assert-Condition (Test-Path $donnees) 'données du compte conservées par la mise à jour'
 Assert-Condition ((Get-Installation).DisplayVersion -ne $avant) "version $avant remplacée par $((Get-Installation).DisplayVersion)"
 
 Invoke-Msiexec 'desinstallation' @('/x', "`"$((Resolve-Path $MiseAJour).Path)`"")

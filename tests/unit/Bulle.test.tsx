@@ -54,4 +54,25 @@ describe("Bulle de correction", () => {
     expect(screen.getByRole("button", { name: "Ignorer" })).toBeTruthy();
     expect(screen.queryByText("Résultat corrigé")?.closest(".hidden")).toBeTruthy();
   });
+
+  it("clavier seul : focus sur Remplacer, flèches vers Ignorer (#178)", () => {
+    const onCopy = vi.fn();
+    render(
+      <Output
+        bulle
+        outputText="Ils ont fini."
+        corrections={[]}
+        stats={{ processingTime: 0, modificationCount: 0 }}
+        isLoading={false}
+        onCopy={onCopy}
+        onReset={vi.fn()}
+      />,
+    );
+    const remplacer = screen.getByRole("button", { name: "Remplacer" });
+    expect(document.activeElement).toBe(remplacer);
+    fireEvent.keyDown(remplacer, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Ignorer" }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(remplacer);
+  });
 });
