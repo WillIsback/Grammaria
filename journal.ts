@@ -17,24 +17,28 @@ import {
 } from "./journal.driver.ts";
 import {
   type FollowOptions,
-  fusionnerEtatsParMot,
   libelleRegle,
-  motifParMot,
-  requeteEtatsParMot,
-  lireInstantaneSuivi,
-  type PlanSuivi,
-  planifierRejeu,
-  planifierSuivi,
   PURGE_REGLES,
-  REQUETES_LISTE,
-  REQUETES_REJEU,
-  requetesSuivi,
   type RuleHistoryEntry,
-  RuleStore,
   type RuleView,
   SCHEMA_REGLES,
   SELECT_LIBELLE,
   type Suivi,
+} from "./journal.rules.etats.ts";
+import {
+  fusionnerEtatsParMot,
+  motifParMot,
+  planifierRejeu,
+  REQUETES_REJEU,
+  requeteEtatsParMot,
+} from "./journal.rules.migration.ts";
+import {
+  lireInstantaneSuivi,
+  type PlanSuivi,
+  planifierSuivi,
+  REQUETES_LISTE,
+  requetesSuivi,
+  RuleStore,
   vueReglesLues,
 } from "./journal.rules.ts";
 import { type Analysis, REGLES_PAR_MOT } from "./src/analysis/analyze.ts";

@@ -11,6 +11,8 @@ const analyse = [...new Glob("src/analysis/**/*.ts").scanSync(racine)].sort();
 const entrees = [
   "journal.ts",
   "journal.rules.ts",
+  "journal.rules.etats.ts",
+  "journal.rules.migration.ts",
   "journal.badges.ts",
   "journal.driver.ts",
   ...analyse,
