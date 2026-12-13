@@ -1527,7 +1527,7 @@ dependencies = [
 name = "grammaria"
 version = "0.1.0"
 dependencies = [
- "grammaria 0.2.0 (git+https://github.com/WillIsback/grammaria-rc?rev=8c37a4c0ae4e417af966b5c0181d36805457e791)",
+ "grammaria 0.2.0 (git+https://github.com/WillIsback/grammaria-rc?rev=0b5750466be27efa90ab42d9116446a450d47fdb)",
  "keyring-core",
  "regex",
  "reqwest",
@@ -1551,7 +1551,7 @@ dependencies = [
 [[package]]
 name = "grammaria"
 version = "0.2.0"
-source = "git+https://github.com/WillIsback/grammaria-rc?rev=8c37a4c0ae4e417af966b5c0181d36805457e791#8c37a4c0ae4e417af966b5c0181d36805457e791"
+source = "git+https://github.com/WillIsback/grammaria-rc?rev=0b5750466be27efa90ab42d9116446a450d47fdb#0b5750466be27efa90ab42d9116446a450d47fdb"
 
 [[package]]
 name = "gtk"
