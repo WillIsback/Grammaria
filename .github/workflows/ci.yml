@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   ci:
+    timeout-minutes: 45
     runs-on: ubuntu-latest
 
     steps:
@@ -85,3 +86,36 @@ jobs:
       # Journal, routes du serveur et correcteur (moteur Rust lancé par grammar.ts).
       - name: Run journal tests (bun:sqlite)
         run: npm run test:journal
+
+  # Workflows GitHub : actionlint (syntaxe, expressions, shellcheck des run:)
+  # et zizmor (sécurité : droits, injections, épinglage, cache). Binaires
+  # épinglés, mêmes versions que Syntheo.
+  workflows:
+    name: Workflows (actionlint, zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: actionlint
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$d/a.tgz" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $d/a.tgz" | sha256sum --check --strict -
+          tar -xzf "$d/a.tgz" -C "$d" actionlint
+          "$d/actionlint" -color
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.1"
+          enable-cache: false
+
+      # Hors ligne, comme Syntheo : l'audit en ligne « impostor-commit »
+      # signalait à tort des SHA d'étiquettes légitimes (setup-uv v10.4.0,
+      # rust-cache v2.9.3) ; Dependabot suit déjà les versions des actions.
+      - name: zizmor
+        run: uvx --no-build zizmor@1.31.0 --offline --min-severity medium --format github .github/workflows

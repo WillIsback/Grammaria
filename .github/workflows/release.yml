@@ -23,10 +23,15 @@ env:
   # « latest », ni aux étiquettes major.minor, ni à la release « Latest ».
   PRERELEASE: ${{ contains(inputs.tag || github.ref_name, '-') }}
 
+# Aucun droit par défaut : chaque job déclare les siens.
+permissions: {}
+
 jobs:
   # Lancement manuel : refuser un tag mal formé ou déjà existant avant de construire.
   check-tag:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Vérifier le tag
         env:
@@ -48,6 +53,8 @@ jobs:
   ci:
     needs: check-tag
     uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
 
   # Application de bureau : seule une release signe les paquets Windows et
   # produit les signatures de mise à jour.
@@ -57,18 +64,38 @@ jobs:
     with:
       version: ${{ inputs.tag || github.ref_name }}
       sign: true
-    secrets: inherit
+    permissions:
+      contents: read
+    secrets:
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  # SAST complet (JavaScript/TypeScript et Rust) avant toute publication.
+  codeql:
+    needs: check-tag
+    uses: ./.github/workflows/ci-codeql.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
 
   release:
-    needs: [check-tag, ci, desktop]
+    needs: [check-tag, ci, desktop, codeql]
     runs-on: ubuntu-latest
     permissions:
       contents: write
       packages: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
@@ -109,6 +136,17 @@ jobs:
           sed -i "s|ghcr.io/OWNER/grammaria:latest|ghcr.io/${REPO,,}:${IMAGE_TAG}|g" install.sh
           grep -Eq '^IMAGE="ghcr\.io/[a-z0-9._/-]+:[A-Za-z0-9._-]+"$' install.sh
 
+      # Nomenclature logicielle (CycloneDX) des lockfiles npm et Cargo, lue
+      # avant le téléchargement des paquets et publiée avec eux.
+      - name: SBOM (Syft, CycloneDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: desktop/grammaria.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
       # Seulement les paquets (grammaria-desktop-linux, grammaria-desktop-windows) :
       # les résultats de l'autotest (autotest-*) ne sont pas publiés.
       - name: Download desktop packages
@@ -135,6 +173,13 @@ jobs:
           done
           sha256sum --check --strict SHA256SUMS-linux SHA256SUMS-windows
 
+      # Provenance signée (Sigstore) des paquets et du SBOM : vérifiable par
+      # `gh attestation verify <fichier> -R WillIsback/Grammaria`.
+      - name: Attestation de provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "desktop/*.deb, desktop/*.AppImage, desktop/*.msi, desktop/*-setup.exe, desktop/grammaria.cdx.json"
+
       # Manifeste de mise à jour de l'application de bureau. Les applications
       # installées le lisent sur la dernière release stable
       # (…/releases/latest/download/latest.json) : il n'est donc écrit que pour
@@ -146,6 +191,8 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
+          # Job de publication : aucun cache partagé avec les PR.
+          package-manager-cache: false
 
       - name: Manifeste de mise à jour (version stable uniquement)
         if: env.PRERELEASE != 'true'
@@ -188,7 +235,7 @@ jobs:
             | Linux : Ubuntu, Debian, Mint | `amd64.deb` |
             | Autre Linux | `amd64.AppImage` |
 
-            Les autres fichiers servent aux services informatiques (`.msi`), aux vérifications et aux mises à jour (`.sig`, `latest.json`, `SHA256SUMS`) et à l'installation sur un serveur (`install.sh`).
+            Les autres fichiers servent aux services informatiques (`.msi`), aux vérifications et aux mises à jour (`.sig`, `latest.json`, `SHA256SUMS`), à l'inventaire des composants (`grammaria.cdx.json`, SBOM CycloneDX) et à l'installation sur un serveur (`install.sh`). Provenance d'un paquet : `gh attestation verify <fichier> -R ${{ github.repository }}`.
 
             Déjà installé ? L'application propose la mise à jour d'elle-même.
           generate_release_notes: true

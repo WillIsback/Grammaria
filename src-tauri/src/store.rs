@@ -690,7 +690,9 @@ fn apply_update(current: &LlmSettings, update: SettingsUpdate) -> LlmSettings {
 }
 
 /// Écriture atomique : fichier temporaire (`<nom>.tmp`, comme le serveur),
-/// puis renommage. `private` : lisible par le seul propriétaire (0600).
+/// puis renommage. `private` : lisible par le seul propriétaire (0600, Unix ;
+/// sous Windows, le dossier de l'utilisateur porte déjà ses droits).
+#[cfg_attr(not(unix), allow(unused_variables))]
 pub(crate) fn write_atomic(path: &Path, content: &str, private: bool) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;

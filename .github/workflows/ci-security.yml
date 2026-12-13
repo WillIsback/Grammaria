@@ -1,0 +1,111 @@
+# Sécurité : SCA (Dependency Review, cargo deny, Trivy) et fuite de secrets
+# (Gitleaks).
+# Le SAST est dans ci-codeql.yml. Hebdomadaire en plus des PR : un avis publié
+# sur une dépendance inchangée doit se voir sans attendre la prochaine PR.
+name: ci-security
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sca:
+    name: SCA (Dependency Review, cargo deny, Trivy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Registre des exceptions de sécurité
+        run: bash scripts/securite/exceptions.sh
+
+      - name: "Dépendances Rust (cargo deny : avis, licences, sources)"
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: src-tauri/Cargo.toml
+          command: check advisories licenses bans sources
+
+      # Lockfiles npm (application, site) et Cargo.lock. Binaire épinglé et
+      # vérifié par empreinte SHA-256, même version que Syntheo.
+      - name: Trivy (lockfiles)
+        if: always()
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$d/t.tgz" \
+            https://github.com/aquasecurity/trivy/releases/download/v0.76.0/trivy_0.76.0_Linux-64bit.tar.gz
+          echo "e24b1c51293c1b15e4ba8d45bbc7891ba053f90278ec2698f3562c993e145fe7  $d/t.tgz" | sha256sum --check --strict -
+          tar -xzf "$d/t.tgz" -C "$d" trivy
+          "$d/trivy" fs . --scanners vuln --severity HIGH,CRITICAL \
+            --format sarif --output trivy.sarif --exit-code 1
+
+      - name: SARIF Trivy
+        if: always() && hashFiles('trivy.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-fs
+
+      # Demande le graphe de dépendances du dépôt (Settings > Code security).
+      # Grammaria est sous GPL-3.0-or-later : seules les licences qui imposent
+      # plus (AGPL, SSPL) sont refusées.
+      - name: Dependency Review
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          deny-licenses: "AGPL-3.0-only, AGPL-3.0-or-later, SSPL-1.0"
+
+  secret-leak:
+    name: Fuite de secrets (Gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Commits de la PR (un secret ajouté puis retiré reste détecté) ; hors
+      # PR, tout l'historique. Binaire épinglé et vérifié par empreinte.
+      - name: Gitleaks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$d/g.tgz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $d/g.tgz" | sha256sum --check --strict -
+          tar -xzf "$d/g.tgz" -C "$d" gitleaks
+          opts=()
+          [ -n "${BASE_SHA:-}" ] && opts=(--log-opts="$BASE_SHA..$HEAD_SHA")
+          "$d/gitleaks" detect --source . --config .gitleaks.toml --redact --no-banner \
+            --report-format sarif --report-path gitleaks.sarif --exit-code 1 "${opts[@]}"
+
+      - name: SARIF Gitleaks
+        if: failure() && hashFiles('gitleaks.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks

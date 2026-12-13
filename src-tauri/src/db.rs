@@ -250,7 +250,7 @@ fn open(path: &Path, limites: Limites) -> rusqlite::Result<Guarded> {
         // Erreur éventuelle reportée par l'ouverture elle-même.
         let _ = std::fs::create_dir_all(dir);
     }
-    let conn = Connection::open(path)?;
+    let mut conn = Connection::open(path)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
@@ -261,13 +261,13 @@ fn open(path: &Path, limites: Limites) -> rusqlite::Result<Guarded> {
     conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0)?;
     conn.set_prepared_statement_cache_capacity(64);
     let page = Arc::new(AtomicBool::new(false));
-    installer_autorisateur(&conn, &page);
+    installer_autorisateur(&mut conn, &page)?;
     let echeance: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
     let suivie = echeance.clone();
     conn.progress_handler(
         PAS_PROGRESSION,
         Some(move || verrou(&suivie).is_some_and(|fin| Instant::now() >= fin)),
-    );
+    )?;
     Ok(Guarded {
         conn,
         page,
@@ -276,11 +276,11 @@ fn open(path: &Path, limites: Limites) -> rusqlite::Result<Guarded> {
     })
 }
 
-fn installer_autorisateur(conn: &Connection, page: &Arc<AtomicBool>) {
+fn installer_autorisateur(conn: &mut Connection, page: &Arc<AtomicBool>) -> rusqlite::Result<()> {
     let flag = page.clone();
     conn.authorizer(Some(move |context: AuthContext<'_>| {
         authorize(flag.load(Ordering::Relaxed), context)
-    }));
+    }))
 }
 
 /// Pragmas que la page peut lire (sans valeur) ou appeler avec un nom de
@@ -557,11 +557,7 @@ fn read(
     if !statement.readonly() {
         return Err("db_read n'accepte que des lectures : cette instruction écrit.".into());
     }
-    let names: Vec<String> = statement
-        .column_names()
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
     let mut rows = statement
         .query(params_from_iter(bound))
         .map_err(sql_error)?;
@@ -663,18 +659,20 @@ fn batch(guarded: &mut Guarded, statements: &[Statement]) -> Result<Vec<Statemen
 /// restent ni dans les pages libres, ni dans le WAL. SQL fixe, hors de toute
 /// transaction : la page ne transmet rien.
 fn compacter(guarded: &mut Guarded) -> Result<(), String> {
-    let conn = &guarded.conn;
+    let conn = &mut guarded.conn;
     // `VACUUM` attache lui-même une base temporaire (« vacuum_db »), ce que
     // l'autorisateur et `SQLITE_LIMIT_ATTACHED` interdisent à tout autre SQL :
     // les deux sont levés le temps de cette seule instruction, écrite ici.
-    conn.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
+    conn.authorizer(None::<fn(AuthContext<'_>) -> Authorization>)
+        .map_err(sql_error)?;
     conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 1)
         .map_err(sql_error)?;
     let vacuum = conn.execute_batch("VACUUM");
     let remise = conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0);
-    installer_autorisateur(conn, &guarded.page);
+    let autorisateur = installer_autorisateur(conn, &guarded.page);
     vacuum.map_err(sql_error)?;
     remise.map_err(sql_error)?;
+    autorisateur.map_err(sql_error)?;
     conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
         .map_err(sql_error)
 }
