@@ -22,7 +22,7 @@ Grammaria n'est pas un outil scolaire : pas de cours à suivre, pas de série d'
 Un correcteur automatique a un effet pervers : on colle son texte, on copie le résultat, et on n'apprend jamais rien. Grammaria garde la vitesse du correcteur et y ajoute une couche d'observation :
 
 - **La correction reste instantanée.** Vous collez un texte, cliquez sur **Corriger** : le texte corrigé s'affiche à mesure que le modèle de langage l'écrit, et se copie aussitôt.
-- **Chaque faute est nommée.** Grammaria compare votre texte au texte corrigé ; son moteur de grammaire nomme chaque faute. Treize confusions courantes (a/à, on/ont, ces/ses, -er/-é…) ont une fiche « remplacez par X, car Y ».
+- **Chaque faute est nommée.** Grammaria compare votre texte au texte corrigé ; son moteur de grammaire nomme chaque faute. Vingt et une confusions courantes (a/à, on/ont, leur/leurs, -rai/-rais…) et neuf règles du moteur (accords, participe passé, « ne » oublié…) ont une fiche « remplacez par X, car Y ».
 - **Les fautes qui reviennent sont repérées.** Un journal local garde le nom des règles et des compteurs, jamais vos textes. Quand une faute revient, une astuce puis un choix entre deux formes s'affichent près du bouton **Copier**, sans retarder la copie.
 - **La progression se voit.** Une note sur 20, un écran **Progression** et des badges sobres montrent le chemin parcouru.
 

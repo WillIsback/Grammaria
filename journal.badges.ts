@@ -33,7 +33,7 @@ const SELECT_EVENEMENTS = "SELECT rule_key AS ruleKey, created_at AS at, type FR
 /** Tous les textes corrigés, du plus ancien au plus récent (badges et « Progression »). */
 export const REQUETE_TEXTES: Query = { sql: `${SELECT_TEXTES} ORDER BY created_at, id` };
 /** Événements de l'historique des règles utiles aux badges, dans l'ordre d'écriture. */
-export const REQUETE_EVENEMENTS: Query = {
+const REQUETE_EVENEMENTS: Query = {
   sql: `${SELECT_EVENEMENTS} WHERE ${SQL_TYPES_FAITS} ORDER BY id`,
 };
 const REQUETE_OBTENUS: Query = { sql: "SELECT badge_id AS id, obtained_at AS at FROM badges" };

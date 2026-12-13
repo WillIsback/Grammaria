@@ -42,7 +42,7 @@ function describeCorrection(c: AnalyzedCorrection): CorrectionEntry {
   let regle = "Non classé";
   if (c.fiche) regle = c.fiche.titre;
   else if (fault) regle = fault.message || fault.categoryName || fault.ruleKey;
-  return { avant: c.avant, apres: c.apres, regle, astuce: c.fiche?.astuce };
+  return { avant: c.avant, apres: c.apres, regle };
 }
 
 export function useCorrector() {
@@ -204,14 +204,9 @@ export function useCorrector() {
           signal,
           revisionPoseeRef.current,
         );
-        // L'astuce d'une règle n'est affichée qu'à sa première occurrence.
-        const seenTips = new Set<string>();
-        const entries = result.corrections.map((c) => {
-          const entry = describeCorrection(c);
-          if (entry.astuce && seenTips.has(entry.astuce)) entry.astuce = undefined;
-          else if (entry.astuce) seenTips.add(entry.astuce);
-          return entry;
-        });
+        // Pas d'astuce dans la liste : elle ne vient que de l'intervention,
+        // dans le budget de trois règles travaillées (#122).
+        const entries = result.corrections.map(describeCorrection);
         setAnalysis(result);
         setCorrections(entries);
         setStats((prev) => ({ ...prev, modificationCount: entries.length }));

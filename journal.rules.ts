@@ -1,7 +1,7 @@
 import type { AnswerResult } from "./api/deps.ts";
 import { estConflit, type JournalDriver, type Query, type Statement } from "./journal.driver.ts";
 import type { Analysis } from "./src/analysis/analyze.ts";
-import { FICHES, type Fiche, libelleSansFiche } from "./src/analysis/fiches.ts";
+import { type Fiche, ficheDe, libelleSansFiche } from "./src/analysis/fiches.ts";
 import { apres } from "./src/analysis/nombres.ts";
 import {
   appliquerEvenement,
@@ -182,7 +182,7 @@ type LibelleConnu = { label: string | null; categoryName: string };
 
 /** Nom d'une règle : titre de sa fiche, sinon son libellé fixe, sa catégorie ou sa clé. */
 export function libelleRegle(ruleKey: string, connu: LibelleConnu | null | undefined): string {
-  return FICHES[ruleKey]?.titre ?? libelleSansFiche(ruleKey, connu);
+  return ficheDe(ruleKey)?.titre ?? libelleSansFiche(ruleKey, connu);
 }
 
 /** Libellé d'une règle à partir de sa dernière faute journalisée. */
@@ -335,11 +335,12 @@ function candidatsDuTexte(analysis: Analysis): Map<string, CandidatTexte> {
       if (!entreDansLeCycle(fault)) continue;
       let candidat = candidats.get(fault.ruleKey);
       if (!candidat) {
+        const fiche = ficheDe(fault.ruleKey) ?? correction.fiche;
         candidat = {
           // remplacé par l'état à jour après la faute
           state: undefined as unknown as RuleState,
-          titre: correction.fiche?.titre ?? libelleSansFiche(fault.ruleKey, fault),
-          astuce: correction.fiche?.astuce ?? null,
+          titre: fiche?.titre ?? libelleSansFiche(fault.ruleKey, fault),
+          astuce: fiche?.astuce ?? null,
           passages: [],
           count: 0,
         };
@@ -843,7 +844,7 @@ function vueRegles(
   return states.map((state) => ({
     ...state,
     ...libelle(state.ruleKey, parRegle.get(state.ruleKey)),
-    fiche: FICHES[state.ruleKey] ?? null,
+    fiche: ficheDe(state.ruleKey),
     correctUses: detecteEmplois(state.ruleKey) ? (emploisParRegle.get(state.ruleKey) ?? 0) : null,
   }));
 }
