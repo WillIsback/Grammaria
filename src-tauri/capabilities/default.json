@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "La page embarquée (tauri://localhost) peut appeler les commandes de l'application, une par une, et rien d'autre : ni les commandes de Tauri (core:default), ni celles des plugins, ni aucune origine distante.",
-  "windows": ["main"],
+  "windows": ["main", "bulle"],
   "local": true,
   "permissions": [
     "allow-update-status",
@@ -24,6 +24,10 @@
     "allow-export-beta-enregistrer",
     "allow-integration-reglages",
     "allow-integration-enregistrer",
-    "allow-integration-applications"
+    "allow-integration-applications",
+    "allow-integration-selection",
+    "allow-integration-remplacer",
+    "allow-integration-fermer",
+    "allow-integration-wayland"
   ]
 }

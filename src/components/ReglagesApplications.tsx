@@ -1,7 +1,7 @@
 /**
  * Rubrique « Applications » du menu Paramètres (bureau) : Grammaria en
- * arrière-plan et démarrage avec la session (#159), applications autorisées
- * (#162). Tout est coupé par défaut.
+ * arrière-plan et démarrage avec la session (#159), raccourci global (#160),
+ * applications autorisées (#162). Tout est coupé par défaut.
  */
 import { useEffect, useState } from "react";
 import { messageErreur } from "../desktop/tauri";
@@ -11,7 +11,10 @@ import {
   enregistrerReglagesIntegration,
   lireReglagesIntegration,
   type ReglagesIntegration,
+  sousWayland,
 } from "../services/integration";
+
+const RACCOURCI_PROPOSE = "Ctrl+Shift+Space";
 import { CasesACocher } from "./ReglagesCorrection";
 import { sectionTitle } from "./Sidebar";
 
@@ -20,10 +23,18 @@ export function ReglagesApplications() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [applications, setApplications] = useState<Application[] | null>(null);
   const [filtre, setFiltre] = useState("");
+  const [wayland, setWayland] = useState(false);
+  const [brouillon, setBrouillon] = useState(RACCOURCI_PROPOSE);
 
   useEffect(() => {
+    sousWayland()
+      .then(setWayland)
+      .catch(() => undefined);
     lireReglagesIntegration()
-      .then(setReglages)
+      .then((r) => {
+        setReglages(r);
+        if (r.raccourci) setBrouillon(r.raccourci);
+      })
       .catch((e: unknown) => setErreur(messageErreur(e)));
     detecterApplications()
       .then(setApplications)
@@ -61,6 +72,48 @@ export function ReglagesApplications() {
         ]}
         onChange={(key, valeur) => changer({ [key]: valeur })}
       />
+      <h3 className={sectionTitle + " mt-6"}>Raccourci global</h3>
+      {wayland ? (
+        <p className="text-sm text-gray-600 dark:text-gray-400">
+          Sous Wayland, le raccourci global n'est pas disponible : le système ne laisse pas une
+          application lire la sélection d'une autre. Ouvrez une session X11 pour l'utiliser.
+        </p>
+      ) : (
+        <>
+          <CasesACocher
+            cases={[
+              {
+                key: "raccourci",
+                checked: reglages.raccourci !== null,
+                titre: "Corriger la sélection par un raccourci",
+                aide: "Dans une application autorisée : sélectionnez du texte, puis le raccourci.",
+              },
+            ]}
+            onChange={(_, valeur) => changer({ raccourci: valeur ? brouillon : null })}
+          />
+          <form
+            className="mt-2 flex gap-2 px-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              changer({ raccourci: brouillon.trim() });
+            }}
+          >
+            <input
+              value={brouillon}
+              onChange={(e) => setBrouillon(e.target.value)}
+              aria-label="Touches du raccourci"
+              className="flex-1 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent px-3 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded-xl border border-gray-200 dark:border-gray-700 px-3 text-sm"
+            >
+              Enregistrer
+            </button>
+          </form>
+        </>
+      )}
+
       <h3 className={sectionTitle + " mt-6"}>Applications autorisées</h3>
       <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
         Le raccourci ne corrige que dans les applications cochées. Toutes sont coupées par défaut.

@@ -9,7 +9,15 @@ export interface ReglagesIntegration {
   demarrageSession: boolean;
   /** Applications où le raccourci répond (identifiants de `applications.rs`). */
   applications: string[];
+  /** Raccourci global (ex. « Ctrl+Shift+Space ») ; null : coupé. */
+  raccourci: string | null;
 }
+
+/** Ce que le raccourci a trouvé, lu par la bulle. */
+export type Selection =
+  | { etat: "texte"; texte: string }
+  | { etat: "vide" }
+  | { etat: "refusee"; application: string };
 
 /** Application installée, détectée par Rust. */
 export interface Application {
@@ -31,3 +39,16 @@ export const enregistrerReglagesIntegration = (reglages: ReglagesIntegration) =>
   invoke<ReglagesIntegration>("integration_enregistrer", { reglages });
 
 export const detecterApplications = () => invoke<Application[]>("integration_applications");
+
+/** Vrai sous Wayland : le raccourci global n'y est pas disponible. */
+export const sousWayland = () => invoke<boolean>("integration_wayland");
+
+/** Bulle : la sélection capturée par le raccourci. */
+export const lireSelection = () => invoke<Selection | null>("integration_selection");
+
+/** Bulle : recolle `texte` à la place de la sélection, puis ferme la bulle. */
+export const remplacerSelection = (texte: string) =>
+  invoke<void>("integration_remplacer", { texte });
+
+/** Bulle : ferme sans rien changer. */
+export const fermerBulle = () => invoke<void>("integration_fermer");
