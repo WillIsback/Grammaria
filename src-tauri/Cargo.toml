@@ -51,6 +51,13 @@ grammaria_rc = { package = "grammaria", git = "https://github.com/WillIsback/gra
 # que windows-sys). Sans la recherche (`search`), inutile ici.
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = { version = "1", default-features = false }
+# Applications autorisées (#162) : registre de désinstallation, processus au premier plan.
+winreg = "0.56"
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 # Linux : service de secrets freedesktop par D-Bus, en Rust pur (zbus, déjà lié
 # par les plugins opener et single-instance) : ni libsecret ni libdbus de plus,
@@ -58,6 +65,8 @@ windows-native-keyring-store = { version = "1", default-features = false }
 # sur le bus (session « dh-ietf1024-sha256-aes128-cbc-pkcs7 »), sans OpenSSL.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+# Applications autorisées (#162) : fenêtre active (X11), en Rust pur.
+x11rb = "0.13"
 
 [dev-dependencies]
 tempfile = "3"

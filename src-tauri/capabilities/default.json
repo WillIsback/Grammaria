@@ -23,6 +23,7 @@
     "allow-correcteur-controler",
     "allow-export-beta-enregistrer",
     "allow-integration-reglages",
-    "allow-integration-enregistrer"
+    "allow-integration-enregistrer",
+    "allow-integration-applications"
   ]
 }

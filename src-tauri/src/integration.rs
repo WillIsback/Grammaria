@@ -3,6 +3,8 @@
 //! - Arrière-plan (#159) : icône dans la zone de notification ; fermer la
 //!   fenêtre la cache au lieu de quitter ; démarrage avec la session en option
 //!   (lancé avec `--arriere-plan` : la fenêtre reste cachée).
+//! - Applications autorisées (#162) : détection (`applications.rs`) et liste
+//!   des applications où le raccourci répond.
 //!
 //! Les réglages sont dans `integration.json`, à côté de `settings.json`.
 
@@ -16,6 +18,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
 
+use crate::applications::{self, Application};
 use crate::logs;
 
 pub const FICHIER: &str = "integration.json";
@@ -31,6 +34,8 @@ pub struct Reglages {
     pub arriere_plan: bool,
     /// Démarrer avec la session (en arrière-plan).
     pub demarrage_session: bool,
+    /// Applications où le raccourci répond (identifiants de `applications.rs`).
+    pub applications: Vec<String>,
 }
 
 pub struct Integration {
@@ -168,6 +173,14 @@ pub fn integration_enregistrer(
     Ok(reglages)
 }
 
+/// Applications installées, suggérées d'abord.
+#[tauri::command]
+pub async fn integration_applications() -> Result<Vec<Application>, String> {
+    tauri::async_runtime::spawn_blocking(applications::detecter)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,6 +205,7 @@ mod tests {
         let reglages = Reglages {
             arriere_plan: true,
             demarrage_session: true,
+            applications: vec!["firefox".into()],
         };
         Integration::new(dossier.path())
             .enregistrer(&reglages)
