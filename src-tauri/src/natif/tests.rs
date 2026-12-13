@@ -158,7 +158,7 @@ fn les_manifestes_vont_dans_les_dossiers_des_navigateurs_presents() {
     let maison = tempfile::tempdir().unwrap();
     fs::create_dir_all(maison.path().join(".mozilla")).unwrap();
     fs::create_dir_all(maison.path().join(".config/chromium")).unwrap();
-    let dossiers: Vec<_> = destinations(maison.path())
+    let dossiers: Vec<_> = destinations(maison.path(), None)
         .into_iter()
         .map(|(g, d)| (g, d.strip_prefix(maison.path()).unwrap().to_path_buf()))
         .collect();
@@ -172,6 +172,11 @@ fn les_manifestes_vont_dans_les_dossiers_des_navigateurs_presents() {
             ),
         ]
     );
+    // Sous XDG_CONFIG_HOME, Chromium y est cherché à la place de ~/.config.
+    let config = maison.path().join("xdg");
+    fs::create_dir_all(config.join("google-chrome")).unwrap();
+    let chrome = config.join("google-chrome/NativeMessagingHosts");
+    assert!(destinations(maison.path(), Some(&config)).contains(&(false, chrome)));
 }
 
 #[cfg(target_os = "linux")]
@@ -180,7 +185,7 @@ fn thunderbird_seul_recoit_le_manifeste_partage_avec_firefox() {
     let maison = tempfile::tempdir().unwrap();
     let dossiers = |m: &Path| -> Vec<_> {
         let relatif = |(g, d): (bool, PathBuf)| (g, d.strip_prefix(m).unwrap().to_path_buf());
-        destinations(m).into_iter().map(relatif).collect()
+        destinations(m, None).into_iter().map(relatif).collect()
     };
     fs::create_dir_all(maison.path().join(".thunderbird")).unwrap();
     let attendu = [(true, PathBuf::from(".mozilla/native-messaging-hosts"))];

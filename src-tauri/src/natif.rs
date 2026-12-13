@@ -277,11 +277,9 @@ pub fn manifeste(exe: &Path, gecko: bool) -> Value {
 }
 
 /// Dossiers des manifestes présents ; vrai : Firefox ou Thunderbird.
-fn destinations(maison: &Path) -> Vec<(bool, PathBuf)> {
-    // Chromium suit XDG_CONFIG_HOME s'il est défini (absolu), sinon ~/.config.
-    let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
-    let xdg = xdg.filter(|p| p.is_absolute());
-    let chemin = |d: &str| match (d.strip_prefix(".config/"), &xdg) {
+/// `config` : `XDG_CONFIG_HOME` s'il est défini (absolu), que suit Chromium.
+fn destinations(maison: &Path, config: Option<&Path>) -> Vec<(bool, PathBuf)> {
+    let chemin = |d: &str| match (d.strip_prefix(".config/"), config) {
         (Some(reste), Some(config)) => config.join(reste),
         _ => maison.join(d),
     };
@@ -304,7 +302,12 @@ pub fn installer_manifestes(donnees: &Path) -> io::Result<()> {
     } else {
         let maison = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
         let fichier = |(gecko, d): (bool, PathBuf)| (gecko, d.join(format!("{NOM}.json")));
-        destinations(&maison).into_iter().map(fichier).collect()
+        let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+        let config = xdg.filter(|p| p.is_absolute());
+        destinations(&maison, config.as_deref())
+            .into_iter()
+            .map(fichier)
+            .collect()
     };
     for (gecko, fichier) in &fichiers {
         let octets = serde_json::to_vec_pretty(&manifeste(&exe, *gecko))?;
