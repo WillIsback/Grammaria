@@ -39,7 +39,7 @@ Pour chaque texte corrigé : la date, le nombre de mots, le nombre de fautes et 
 
 Pour chaque faute : la règle, sa catégorie, sa date, et si elle compte dans la note.
 
-Pour chaque notion (voir [Les notions](#les-notions)) : son nom (titre de la fiche ou libellé de la notion, toujours le même quel que soit le texte), son état (observée, signalée, travaillée ou acquise), le nombre de fautes, les dates de la première et de la dernière faute, le nombre d'astuces et de choix affichés, vos réponses aux choix, les dates des textes où vous l'avez employée correctement (pour les confusions de mots), les dates des questions de révision et vos réponses, et l'historique daté de ses changements d'état. Ces informations servent à décider de ce qui s'affiche près du bouton **Copier** (voir [Corriger un texte](/docs/utiliser/corriger/)).
+Pour chaque notion (voir [Les notions](#les-notions)) : son nom (titre de la fiche ou libellé de la notion, toujours le même quel que soit le texte), son état (observée, signalée, travaillée ou acquise), le nombre de fautes, les dates de la première et de la dernière faute, le nombre d'astuces et de choix affichés, vos réponses aux choix, les dates des textes où vous l'avez employée correctement (pour les confusions de mots), les dates des questions de révision et vos réponses, les dates des autres réponses de Grammaria (explication après une mauvaise réponse, rappel d'une règle acquise, rappel d'une faute d'attention, confirmation d'un emploi correct), et l'historique daté de ses changements d'état. Ces informations servent à décider de ce qui s'affiche près du bouton **Copier** (voir [Corriger un texte](/docs/utiliser/corriger/)).
 
 Pour chaque [badge](/docs/utiliser/badges/) obtenu : son identifiant et sa date d'obtention.
 
@@ -56,6 +56,19 @@ Depuis la version 0.9, le journal ne suit plus les 7 000 et quelques règles du 
 - **Vocabulaire et style** : Mots confondus (paronymes) ; Tours critiqués et registre ; Pléonasmes ; Anglicismes et calques ; Locutions figées ; Style ; Autre.
 
 Les fautes de frappe (orthographe d'usage), les majuscules et « Autre » comptent dans la note, mais restent hors du cycle d'apprentissage : ni astuce, ni choix, ni règle acquise.
+
+## Historique et export de la bêta
+
+Chaque ligne de l'historique d'une règle porte un type, sans aucun mot de vos textes. Aux types déjà connus (`astuce`, `choix`, `reponse_juste`, `reponse_fausse`, `emploi`, `revision`…) s'ajoutent, depuis la version 0.13 :
+
+| Type | Moment |
+|---|---|
+| `explication` | mauvaise réponse au choix à deux formes : la règle de la fiche et son exemple s'affichent |
+| `rappel` | faute sur une règle acquise : « Vous l'aviez acquise » et une question de révision |
+| `attention` | faute d'attention (la même notion est juste ailleurs dans le texte) : rappel bref |
+| `confirmation` | emploi correct après une astuce, une fois par notion et par jour au plus |
+
+L'export de la bêta (version 2) compte ces quatre types pour chaque règle, dans le champ `reponses`. Un export plus ancien, sans ce champ, reste accepté par l'outil de collecte.
 
 ## Mise à jour depuis la version 0.8
 

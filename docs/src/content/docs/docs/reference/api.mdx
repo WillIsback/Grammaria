@@ -97,7 +97,7 @@ Réponse :
 
 `start` et `end` situent le passage dans le texte d'origine (fin exclue).
 
-`intervention` vaut `null`, ou l'une des deux formes suivantes. Le serveur en choisit au plus une par texte et la compte dans le budget de la règle (une par règle et par jour).
+`intervention` vaut `null`, ou l'une des formes suivantes. Le serveur en choisit au plus une par texte, par ordre de priorité : `rappel_acquise`, `choix`, `astuce`, `attention`, `confirmation` ; toutes respectent le budget de la règle (une sollicitation par règle et par jour), et seule la confirmation ne le consomme pas.
 
 ```json
 {
@@ -121,9 +121,12 @@ Réponse :
     { "texte": "on", "correcte": false },
     { "texte": "ont", "correcte": true }
   ],
-  "masque": { "start": 4, "end": 7 }
+  "masque": { "start": 4, "end": 7 },
+  "exemple": "Les clients ont confirmé leur venue."
 }
 ```
+
+Depuis la version 0.13 (#107) : `rappel_acquise` (`ruleKey`, `titre`, `texte`, `question` : une question de révision avec son `reviewId`, à répondre par `POST /api/revision/answer`, ou `null`), `attention` (`ruleKey`, `titre`, `fautive`, `corrigee`, `position` facultative) et `confirmation` (`ruleKey`, `titre`). L'explication d'une mauvaise réponse au choix est construite par l'écran à partir du choix (`explication` et `exemple`) ; le serveur la journalise (`explication`) avec la réponse.
 
 La réponse de `POST /api/analyze` porte aussi `tendance` : `null`, ou `{ ruleKey, titre, avant, depuis, motsParTaux }` quand l'une des règles fautives du texte revient moins souvent depuis sa première intervention (taux en fautes pour `motsParTaux` mots).
 
@@ -198,7 +201,7 @@ Historique daté, du plus récent au plus ancien. `limit` va de 1 à 1000 (200 p
 }
 ```
 
-`type` vaut `observee`, `signalee`, `travaillee`, `acquise` ou `rechute` pour un changement d'état (`from` et `to` sont alors renseignés ; `from` est `null` à la première faute), et `astuce`, `choix`, `reponse_juste` ou `reponse_fausse` pour une sollicitation. Il vaut `emploi` quand une règle suivie a été employée correctement dans un texte (confusions de mots seulement) : l'événement ne porte que la règle et la date.
+`type` vaut `observee`, `signalee`, `travaillee`, `acquise` ou `rechute` pour un changement d'état (`from` et `to` sont alors renseignés ; `from` est `null` à la première faute), et `astuce`, `choix`, `reponse_juste`, `reponse_fausse`, `explication`, `rappel`, `attention` ou `confirmation` pour une sollicitation ou une réponse de Grammaria. Il vaut `emploi` quand une règle suivie a été employée correctement dans un texte (confusions de mots seulement) : l'événement ne porte que la règle et la date.
 
 ### `GET /api/revision`
 
