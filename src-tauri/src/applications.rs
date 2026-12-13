@@ -5,7 +5,9 @@
 //!   désinstallation, `DisplayIcon` ; processus de la fenêtre au premier plan).
 //! - Linux (X11) : classe de fenêtre en minuscules (`StartupWMClass` du fichier
 //!   `.desktop`, sinon nom de l'exécutable de `Exec=` ; `WM_CLASS` de la fenêtre
-//!   active).
+//!   active). Une application a aussi des alias (fichier `.desktop` :
+//!   exécutable sans `-stable`, identifiant Flatpak, `--command=`), pour
+//!   reconnaître Brave, Chrome ou une application Flatpak (#188).
 //!
 //! Le raccourci ne répond que si l'application au premier plan est dans la
 //! liste autorisée (toutes coupées par défaut).
@@ -24,6 +26,9 @@ pub struct Application {
     pub id: String,
     pub nom: String,
     pub suggeree: bool,
+    /// Autres identifiants possibles de sa fenêtre (Linux).
+    #[serde(skip)]
+    pub alias: Vec<String>,
 }
 
 impl Application {
@@ -33,6 +38,7 @@ impl Application {
             id,
             nom: nom.trim().to_string(),
             suggeree,
+            alias: Vec::new(),
         }
     }
 }
@@ -58,7 +64,7 @@ pub fn autorisee(id: &str, liste: &[String]) -> bool {
 #[cfg(any(target_os = "linux", test))]
 pub fn lire_desktop(contenu: &str) -> Option<Application> {
     let mut entree = false;
-    let (mut nom, mut exec, mut classe) = (None, None, None);
+    let (mut nom, mut exec, mut classe, mut flatpak) = (None, None, None, None);
     for ligne in contenu.lines().map(str::trim) {
         if ligne.starts_with('[') {
             entree = ligne == "[Desktop Entry]";
@@ -71,13 +77,40 @@ pub fn lire_desktop(contenu: &str) -> Option<Application> {
             "Name" => nom = Some(valeur),
             "Exec" => exec = Some(valeur),
             "StartupWMClass" => classe = Some(valeur.to_lowercase()),
+            "X-Flatpak" => flatpak = Some(valeur.trim().to_lowercase()),
             "NoDisplay" | "Hidden" if valeur.trim() == "true" => return None,
             "Type" if valeur.trim() != "Application" => return None,
             _ => {}
         }
     }
-    let id = classe.or_else(|| exec.and_then(executable).map(|e| identifiant(&e)))?;
-    Some(Application::new(id, nom?)).filter(|a| !a.id.is_empty())
+    let exe = exec
+        .and_then(executable)
+        .map(|e| identifiant(&e))
+        .filter(|e| e != "flatpak");
+    let commande = exec.and_then(|e| {
+        e.split_whitespace()
+            .find_map(|mot| mot.strip_prefix("--command="))
+            .map(identifiant)
+    });
+    let sans_canal = exe.as_deref().and_then(|e| {
+        ["-stable", "-beta", "-dev", "-nightly"]
+            .iter()
+            .find_map(|suffixe| e.strip_suffix(suffixe))
+            .map(str::to_string)
+    });
+    let mut alias: Vec<String> = Vec::new();
+    for a in [classe, flatpak, exe, sans_canal, commande]
+        .into_iter()
+        .flatten()
+    {
+        if !a.is_empty() && !alias.contains(&a) {
+            alias.push(a);
+        }
+    }
+    let id = alias.first()?.clone();
+    let mut app = Application::new(id, nom?);
+    app.alias = alias.into_iter().skip(1).collect();
+    Some(app)
 }
 
 /// Exécutable d'une ligne `Exec=` : saute `env` et ses `VAR=valeur`.
@@ -106,12 +139,11 @@ pub fn detecter() -> Vec<Application> {
     ranger(systeme::detecter())
 }
 
-/// Nom affiché de l'application `id` (celui de la liste), sinon l'identifiant.
-pub fn nom(id: &str) -> String {
+/// Application installée dont la fenêtre porte l'identifiant `id` (ou un alias).
+pub fn reconnaitre(id: &str) -> Option<Application> {
     systeme::detecter()
         .into_iter()
-        .find(|a| a.id == id)
-        .map_or_else(|| id.to_string(), |a| a.nom)
+        .find(|a| a.id == id || a.alias.iter().any(|x| x == id))
 }
 
 /// Identifiant de l'application au premier plan, si on sait le lire.
@@ -292,7 +324,8 @@ mod tests {
             Some(Application {
                 id: "firefox".into(),
                 nom: "Firefox".into(),
-                suggeree: true
+                suggeree: true,
+                alias: vec![]
             })
         );
         let calc = "[Desktop Entry]\nName=LibreOffice Calc\nExec=libreoffice --calc %U\nStartupWMClass=libreoffice-calc\n";
@@ -309,6 +342,28 @@ mod tests {
             None
         );
         assert_eq!(lire_desktop("[Desktop Entry]\nExec=sans-nom\n"), None);
+    }
+
+    #[test]
+    fn alias_brave_chrome_flatpak() {
+        let brave = lire_desktop(
+            "[Desktop Entry]\nName=Brave Web Browser\nExec=/usr/bin/brave-browser-stable %U\n",
+        )
+        .unwrap();
+        assert_eq!(brave.id, "brave-browser-stable");
+        assert_eq!(brave.alias, ["brave-browser"]);
+        let chrome = lire_desktop(
+            "[Desktop Entry]\nName=Google Chrome\nExec=/usr/bin/google-chrome-stable\n",
+        )
+        .unwrap();
+        assert!(chrome.alias.contains(&"google-chrome".to_string()));
+        let flatpak = lire_desktop(
+            "[Desktop Entry]\nName=Brave\nExec=/usr/bin/flatpak run --branch=stable --command=brave com.brave.Browser\n\
+             X-Flatpak=com.brave.Browser\n",
+        )
+        .unwrap();
+        assert_eq!(flatpak.id, "com.brave.browser");
+        assert_eq!(flatpak.alias, ["brave"]);
     }
 
     #[test]
