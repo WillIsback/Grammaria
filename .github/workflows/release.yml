@@ -151,7 +151,7 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
 
-      # Seulement les paquets (grammaria-desktop-linux, grammaria-desktop-windows) :
+      # Seulement les paquets (grammaria-desktop-linux, -windows, -macos) :
       # les résultats de l'autotest (autotest-*) ne sont pas publiés.
       - name: Download desktop packages
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -163,26 +163,28 @@ jobs:
       # Les fichiers publiés sont exactement ceux que build-desktop a contrôlés
       # (signatures Azure vérifiées sur Windows, autotest, garde de taille) :
       # on revérifie leurs sommes de contrôle et la présence de chaque paquet.
-      # Windows : installeur NSIS et MSI ; Linux : .deb et AppImage.
+      # Windows : installeur NSIS et MSI ; Linux : .deb et AppImage ; macOS :
+      # .dmg universel expérimental (#104).
       - name: Vérifier les paquets et leurs sommes de contrôle
         run: |
           set -euo pipefail
           cd desktop
           ls -l
-          for motif in '*-setup.exe' '*.msi' '*.deb' '*.AppImage' SHA256SUMS-linux SHA256SUMS-windows; do
+          for motif in '*-setup.exe' '*.msi' '*.deb' '*.AppImage' '*_universal_experimental.dmg' \
+            SHA256SUMS-linux SHA256SUMS-windows SHA256SUMS-macos; do
             if ! compgen -G "$motif" > /dev/null; then
               echo "::error::Paquet absent de la release : $motif"
               exit 1
             fi
           done
-          sha256sum --check --strict SHA256SUMS-linux SHA256SUMS-windows
+          sha256sum --check --strict SHA256SUMS-linux SHA256SUMS-windows SHA256SUMS-macos
 
       # Provenance signée (Sigstore) des paquets et du SBOM : vérifiable par
       # `gh attestation verify <fichier> -R WillIsback/Grammaria`.
       - name: Attestation de provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: "desktop/*.deb, desktop/*.AppImage, desktop/*.msi, desktop/*-setup.exe, desktop/grammaria.cdx.json"
+          subject-path: "desktop/*.deb, desktop/*.AppImage, desktop/*.msi, desktop/*-setup.exe, desktop/*.dmg, desktop/*.app.tar.gz, desktop/grammaria.cdx.json"
 
       # Manifeste de mise à jour de l'application de bureau. Les applications
       # installées le lisent sur la dernière release stable
@@ -238,6 +240,9 @@ jobs:
             | Windows | `x64-setup.exe` |
             | Linux : Ubuntu, Debian, Mint | `amd64.deb` |
             | Autre Linux | `amd64.AppImage` |
+            | Mac (Apple Silicon et Intel), **expérimental** | `universal_experimental.dmg` |
+
+            L'installeur macOS est **expérimental** : non signé par Apple et non testé sur un vrai Mac avant publication. À la première ouverture, macOS le bloque : Réglages Système › Confidentialité et sécurité › « Ouvrir quand même ». Marche à suivre : [grammaria.fr/docs/demarrer/application-bureau](https://grammaria.fr/docs/demarrer/application-bureau/#macos). Vos retours sont bienvenus.
 
             Les autres fichiers servent aux services informatiques (`.msi`, modèles de stratégie `grammaria.admx` et `grammaria.adml`, ce dernier à placer dans `fr-FR`), aux vérifications et aux mises à jour (`.sig`, `latest.json`, `SHA256SUMS`), à l'inventaire des composants (`grammaria.cdx.json`, SBOM CycloneDX) et à l'installation sur un serveur (`install.sh`). Provenance d'un paquet : `gh attestation verify <fichier> -R ${{ github.repository }}`.
 

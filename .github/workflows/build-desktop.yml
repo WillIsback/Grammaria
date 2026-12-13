@@ -1,6 +1,6 @@
 # Workflow : build-desktop
-# Application de bureau (Tauri 2) : paquets Linux (deb, AppImage) et Windows
-# (NSIS, MSI).
+# Application de bureau (Tauri 2) : paquets Linux (deb, AppImage), Windows
+# (NSIS, MSI) et macOS (.dmg universel, expérimental : epic #103).
 #
 # Plus de serveur Bun en sidecar : la page est embarquée (`beforeBuildCommand` :
 # `npm run build:bureau`, Node seul) et Rust fournit SQLite, les réglages, le
@@ -10,7 +10,7 @@
 # Après le build, le binaire réellement produit (celui qui est empaqueté, signé
 # en release) est lancé en mode autotest (variable GRAMMARIA_AUTOTEST_OUT, voir
 # src-tauri/src/autotest.rs) dans sa vraie WebView : WebKitGTK sous Xvfb,
-# WebView2 sous Windows, contre un faux modèle local
+# WebView2 sous Windows, WKWebView sous macOS, contre un faux modèle local
 # (scripts/desktop/faux-modele.mjs) ; scripts/desktop/verifier-autotest.mjs
 # juge le résultat. Le JSON de résultats est publié en artefact `autotest-*`.
 # Une garde de taille arrête ensuite un .deb ou un installeur NSIS trop gros.
@@ -112,6 +112,16 @@ jobs:
             bundles: nsis,msi
             artifact: grammaria-desktop-windows
             slug: windows
+          # Expérimental (#103) : binaire universel (Apple Silicon et Intel),
+          # signature ad hoc seulement (`bundle.macOS.signingIdentity: "-"`), ni
+          # certificat Apple ni notarisation. `app` produit l'archive de mise à jour.
+          - name: macOS
+            # Apple Silicon (arm64) ; macos-14 n'est plus fourni par GitHub.
+            os: macos-latest
+            bundles: app,dmg
+            target: universal-apple-darwin
+            artifact: grammaria-desktop-macos
+            slug: macos
 
     steps:
       - name: Checkout
@@ -129,6 +139,7 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable (branche)
         with:
           components: rustfmt, clippy
+          targets: ${{ matrix.target && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -332,9 +343,13 @@ jobs:
           AZURE_CLIENT_SECRET: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_CLIENT_SECRET || '' }}
           SIGNING: ${{ steps.signing.outputs.enabled }}
           BUNDLES: ${{ matrix.bundles }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
           extra=()
+          if [ -n "$TARGET" ]; then
+            extra+=(--target "$TARGET")
+          fi
           if [ "$SIGNING" = "true" ]; then
             extra+=(--config src-tauri/tauri.windows-signing.conf.json)
           fi
@@ -413,15 +428,30 @@ jobs:
 
       # Signatures de mise à jour : seuls l'installeur NSIS et l'AppImage se
       # mettent à jour seuls. Celles du MSI et du .deb ne sont pas publiées.
+      # macOS : noms marqués « experimental » (#104) ; l'archive .app.tar.gz
+      # n'est publiée qu'avec sa signature de mise à jour.
       - name: Rassembler les paquets et les sommes de contrôle
         shell: bash
         env:
           UPDATER: ${{ steps.updater.outputs.enabled }}
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ inputs.version || '0.0.0' }}
         run: |
           set -euo pipefail
           mkdir -p dist-desktop
-          bundle=src-tauri/target/release/bundle
-          if [ "$RUNNER_OS" = "Windows" ]; then
+          bundle="src-tauri/target/${TARGET:+$TARGET/}release/bundle"
+          sha=sha256sum
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            nom="Grammaria_${VERSION#v}_universal_experimental"
+            cp "$bundle"/dmg/*.dmg "dist-desktop/$nom.dmg"
+            if [ "$UPDATER" = "true" ]; then
+              cp "$bundle/macos/Grammaria.app.tar.gz" "dist-desktop/$nom.app.tar.gz"
+              cp "$bundle/macos/Grammaria.app.tar.gz.sig" "$RUNNER_TEMP/$nom.app.tar.gz.sig"
+            fi
+            signature=("$RUNNER_TEMP/$nom.app.tar.gz.sig")
+            sums=SHA256SUMS-macos
+            sha="shasum -a 256"
+          elif [ "$RUNNER_OS" = "Windows" ]; then
             cp "$bundle"/nsis/*.exe "$bundle"/msi/*.msi dist-desktop/
             signature=("$bundle"/nsis/*-setup.exe.sig)
             sums=SHA256SUMS-windows
@@ -436,7 +466,7 @@ jobs:
             cp "${signature[@]}" dist-desktop/
             ls dist-desktop/*.sig
           fi
-          (cd dist-desktop && sha256sum -- * > "$sums" && cat "$sums")
+          (cd dist-desktop && $sha -- * > "$sums" && cat "$sums")
 
       # Garde de taille sur les paquets livrés. Mesures de la 0.3.0 : .deb
       # 8,05 Mio ; installeur NSIS estimé entre 6 et 9 Mio. Depuis la 0.4.0
@@ -453,7 +483,10 @@ jobs:
           mio=$((1024 * 1024))
           seuil_deb=$((12 * mio))
           seuil_nsis=$((14 * mio))
-          if [ "$RUNNER_OS" = "Windows" ]; then
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            garde=(dist-desktop/*.dmg)
+            paquets=("${garde[@]}")
+          elif [ "$RUNNER_OS" = "Windows" ]; then
             garde=(dist-desktop/*-setup.exe)
             paquets=("${garde[@]}" dist-desktop/*.msi)
           else
@@ -650,6 +683,48 @@ jobs:
           Set-Content -LiteralPath (Join-Path $dir "duree-application") -Value "$duree" -Encoding ascii
           Write-Host "Application fermée avec le code $code en $duree s (lancement compris)."
 
+      # macOS : binaire du paquet .app (ressources dans Contents/Resources) ;
+      # la session graphique du runner affiche la WKWebView. Pas de
+      # `timeout` sous macOS : filet de 200 s par une boucle d'attente. Le
+      # trousseau « login » du runner est déverrouillé.
+      - name: Autotest — application réelle (macOS, WKWebView)
+        if: runner.os == 'macOS' && !cancelled() && steps.build.outcome == 'success'
+        timeout-minutes: 5
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -uo pipefail
+          dir="$RUNNER_TEMP/autotest"
+          rm -rf "$dir"
+          mkdir -p "$dir"
+          node scripts/desktop/faux-modele.mjs > "$dir/faux-modele.log" 2>&1 &
+          modele=$!
+          for _ in $(seq 1 50); do
+            curl -sf http://127.0.0.1:31977/v1/models > /dev/null && break
+            sleep 0.2
+          done
+          debut=$(date +%s)
+          GRAMMARIA_AUTOTEST_OUT="$dir/autotest.json" \
+            "src-tauri/target/$TARGET/release/bundle/macos/Grammaria.app/Contents/MacOS/grammaria" \
+            > "$dir/app.log" 2>&1 &
+          app=$!
+          for _ in $(seq 1 200); do
+            kill -0 "$app" 2> /dev/null || break
+            sleep 1
+          done
+          if kill -0 "$app" 2> /dev/null; then
+            echo "::error::Application toujours ouverte après 200 s : arrêt forcé."
+            kill -9 "$app"
+          fi
+          code=0
+          wait "$app" || code=$?
+          duree=$(( $(date +%s) - debut ))
+          kill "$modele" 2> /dev/null || true
+          echo "$code" > "$dir/code-application"
+          echo "$duree" > "$dir/duree-application"
+          echo "Application fermée avec le code $code en $duree s (lancement compris)."
+
       # Juge les résultats (scripts/desktop/verifier-autotest.mjs : détections
       # identiques à tests/fixtures/correcteur/reference.json, lot SQLite
       # atomique, flux du modèle, aucune violation de la CSP, « Edg/ » dans
@@ -665,13 +740,14 @@ jobs:
           code=$(tr -d '\r\n' < "$dir/code-application" 2> /dev/null || true)
           duree=$(tr -d '\r\n' < "$dir/duree-application" 2> /dev/null || true)
           verification=0
-          # Trousseau exigé sur les deux systèmes : Gestionnaire d'identification
-          # sous Windows, gnome-keyring lancé avec l'application sous Linux.
+          # Trousseau exigé partout : Gestionnaire d'identification sous Windows,
+          # gnome-keyring lancé avec l'application sous Linux, « login » sous macOS.
           node scripts/desktop/verifier-autotest.mjs "$dir/autotest.json" --stockage trousseau \
             > "$dir/verification.txt" 2>&1 || verification=$?
           cat "$dir/verification.txt"
           moteur="WebKitGTK"
           [ "$RUNNER_OS" = "Windows" ] && moteur="WebView2 ${WEBVIEW2:-?}"
+          [ "$RUNNER_OS" = "macOS" ] && moteur="WKWebView"
           {
             echo "### Autotest de l'application — $RUNNER_OS ($moteur)"
             echo
@@ -692,7 +768,7 @@ jobs:
             echo "--- journal de l'application (fin) ---"
             tail -n 80 "$dir/app.log" 2> /dev/null || true
             tail -n 80 "$dir/app.err.log" 2> /dev/null || true
-            echo "::error::Autotest de l'application en échec (application : ${code:-absent}, vérificateur : $verification). Détails dans l'artefact autotest-${RUNNER_OS,,}."
+            echo "::error::Autotest de l'application en échec (application : ${code:-absent}, vérificateur : $verification). Détails dans l'artefact autotest-$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')."
             exit 1
           fi
 
