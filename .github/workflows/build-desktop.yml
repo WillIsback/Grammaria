@@ -836,6 +836,27 @@ jobs:
           "### Installeurs Windows`n`nNSIS : installation, autotest de l'exécutable installé, désinstallation ✅`n`nMSI : installation, lancement 15 s, désinstallation ✅`n" |
             Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
+      # Déploiement DSI (#100) : .msi par machine, mise à jour depuis le .msi de
+      # la dernière release (même UpgradeCode), hôte natif et stratégies en
+      # HKLM, données du compte conservées, désinstallation sans résidu.
+      - name: Installeurs — MSI par machine et mise à jour (Windows, DSI)
+        if: runner.os == 'Windows' && !cancelled() && steps.build.outcome == 'success'
+        timeout-minutes: 8
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ancien = Join-Path $env:RUNNER_TEMP "msi-precedent"
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern "*.msi" --dir $ancien
+          if ($LASTEXITCODE -ne 0) { throw "Téléchargement du .msi de la dernière release impossible" }
+          $precedent = (Get-ChildItem $ancien -Filter *.msi | Select-Object -First 1).FullName
+          $msi = (Get-ChildItem dist-desktop -Filter *.msi | Select-Object -First 1).FullName
+          ./scripts/desktop/msi-silencieux.ps1 -Msi $precedent -MiseAJour $msi -Precedente `
+            -Journaux (Join-Path $env:RUNNER_TEMP "autotest\msi-dsi")
+          "MSI DSI : mise à jour depuis $(Split-Path $precedent -Leaf), hôte natif, stratégies, désinstallation ✅`n" |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
       # Toujours publié : les temps (Windows surtout) restent lisibles à chaque
       # build. En cas d'échec, les journaux et les données de l'autotest
       # (journal SQLite, réglages) sont dans le même dossier.
