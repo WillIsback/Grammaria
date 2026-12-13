@@ -7,6 +7,8 @@
  *   node scripts/extensions/construire.ts [v0.11.0-alpha.2]
  *
  * Une pré-version `X.Y.Z-….N` devient `X.Y.Z.N` (version numérique exigée).
+ * Le champ `key` (ID fixe des alphas non empaquetées) n'est gardé que pour une
+ * pré-version : le Chrome Web Store et Edge Add-ons attribuent leur propre ID.
  */
 import { execFileSync } from "node:child_process";
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,7 +25,12 @@ const version = [x, y, z, n].filter(Boolean).join(".");
 const { firefox, chromium, ...base } = lire("extensions/navigateur/manifest.json");
 const CIBLES = {
   firefox: ["extensions/navigateur", "zip", { ...base, ...firefox }, ["background", "content"]],
-  chromium: ["extensions/navigateur", "zip", { ...base, ...chromium }, ["background", "content"]],
+  chromium: [
+    "extensions/navigateur",
+    "zip",
+    { ...base, ...chromium, key: n ? chromium.key : undefined },
+    ["background", "content"],
+  ],
   thunderbird: [
     "extensions/thunderbird",
     "xpi",
