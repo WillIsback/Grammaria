@@ -222,13 +222,26 @@ describe.each([
       expect(p.onCopy).toHaveBeenCalledWith(TEXTE);
     });
 
-    it("ne masque rien quand le choix n'est pas proposé (texte déjà copié)", () => {
+    it("choix non proposé (texte déjà copié) : rien de masqué, la forme est surlignée", () => {
       const p = props({ actionsInHeader });
       const { rerender } = render(<Output {...p} />);
       fireEvent.click(screen.getByRole("button", { name: "Copier" }));
       rerender(<Output {...p} intervention={CHOIX_MASQUE} />);
       expect(resultat().textContent).toBe(TEXTE);
-      expect(resultat().querySelector("mark")).toBeNull();
+      expect(resultat().querySelector("mark")?.textContent).toBe("ont");
+    });
+
+    it("surligne la forme que l'astuce explique", () => {
+      const astuce = {
+        type: "astuce",
+        ruleKey: "PAIRE:on/ont",
+        titre: "on / ont",
+        texte: "…",
+        position: MASQUE,
+      } as const;
+      render(<Output {...props({ actionsInHeader, intervention: astuce })} />);
+      expect(resultat().textContent).toBe(TEXTE);
+      expect(resultat().querySelector("mark")?.textContent).toBe("ont");
     });
 
     it("ne masque rien si la position ne désigne pas la bonne forme", () => {

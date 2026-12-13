@@ -21,6 +21,14 @@ const desktop: ServerSettings = {
   hasApiKey: false,
 };
 
+const REGLAGES = {
+  mode: "formel",
+  fixGrammar: true,
+  fixSpelling: true,
+  fixSyntax: false,
+  fixStyle: false,
+} as const;
+
 function renderDialog(props: Partial<Parameters<typeof SettingsDialog>[0]> = {}) {
   const onClose = vi.fn();
   render(
@@ -30,6 +38,8 @@ function renderDialog(props: Partial<Parameters<typeof SettingsDialog>[0]> = {})
       serverSettings={desktop}
       onServerSettingsSaved={vi.fn()}
       modelsReloadKey={0}
+      settings={REGLAGES}
+      setSettings={vi.fn()}
       {...props}
     />,
   );
@@ -73,6 +83,8 @@ describe("SettingsDialog — Paramètres → IA", () => {
       open: true,
       onClose: vi.fn(),
       onServerSettingsSaved: vi.fn(),
+      settings: REGLAGES,
+      setSettings: vi.fn(),
     };
     const { rerender } = render(
       <SettingsDialog
@@ -116,8 +128,24 @@ describe("SettingsDialog — Paramètres → IA", () => {
         serverSettings={desktop}
         onServerSettingsSaved={vi.fn()}
         modelsReloadKey={0}
+        settings={REGLAGES}
+        setSettings={vi.fn()}
       />,
     );
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+// Alpha 0.9.0-2 : les cases de correction et d'apprentissage passent dans Paramètres.
+describe("SettingsDialog — Corrections et Apprentissage", () => {
+  it("coche une correction et la question de révision", () => {
+    const setSettings = vi.fn();
+    renderDialog({ setSettings });
+    fireEvent.click(screen.getByRole("button", { name: "Corrections" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Syntaxe" }));
+    expect(setSettings).toHaveBeenLastCalledWith({ ...REGLAGES, fixSyntax: true });
+    fireEvent.click(screen.getByRole("button", { name: "Apprentissage" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Question de révision/ }));
+    expect(setSettings).toHaveBeenLastCalledWith({ ...REGLAGES, revisionQuestion: false });
   });
 });

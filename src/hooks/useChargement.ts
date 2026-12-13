@@ -8,6 +8,8 @@ import { useCallback, useEffect, useState } from "react";
 export function useChargement<T>(charger: (signal: AbortSignal) => Promise<T>, cle?: unknown) {
   const [data, setData] = useState<T | null>(null);
   const [erreur, setErreur] = useState(false);
+  // Message de la dernière erreur, pour l'afficher quand il parle à l'utilisateur.
+  const [motif, setMotif] = useState("");
   // Incrémenté par « Réessayer » pour relancer le chargement.
   const [essai, setEssai] = useState(0);
 
@@ -15,8 +17,10 @@ export function useChargement<T>(charger: (signal: AbortSignal) => Promise<T>, c
     const controller = new AbortController();
     charger(controller.signal)
       .then(setData)
-      .catch(() => {
-        if (!controller.signal.aborted) setErreur(true);
+      .catch((e: unknown) => {
+        if (controller.signal.aborted) return;
+        setMotif(e instanceof Error ? e.message : String(e));
+        setErreur(true);
       });
     return () => controller.abort();
   }, [charger, essai, cle]);
@@ -26,5 +30,5 @@ export function useChargement<T>(charger: (signal: AbortSignal) => Promise<T>, c
     setEssai((n) => n + 1);
   }, []);
 
-  return { data, erreur, reessayer };
+  return { data, erreur, motif, reessayer };
 }

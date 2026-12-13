@@ -22,7 +22,7 @@ const FOCUSABLES = 'button:not([disabled]), textarea, [href], [tabindex]:not([ta
 
 export function ExportDialog({ onClose }: { onClose: () => void }) {
   const id = useId();
-  const { data, erreur } = useChargement(fetchExportBeta);
+  const { data, erreur, motif } = useChargement(fetchExportBeta);
   const [enCours, setEnCours] = useState(false);
   const [resultat, setResultat] = useState<FichierEnregistre | null>(null);
   const [echec, setEchec] = useState<string | null>(null);
@@ -117,7 +117,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 
         {erreur ? (
           <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300">
-            L'export n'a pas pu être préparé. Fermez cette fenêtre et réessayez.
+            {motif.includes("turbo")
+              ? "L'export est indisponible en mode turbo : ses dates accélérées ne mesurent rien. Désactivez le mode turbo pour exporter."
+              : `L'export n'a pas pu être préparé (${motif}). Fermez cette fenêtre et réessayez.`}
           </p>
         ) : !data ? (
           <p role="status" className="mt-4 text-sm text-gray-600 dark:text-gray-400">

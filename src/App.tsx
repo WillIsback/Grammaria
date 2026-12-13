@@ -204,6 +204,8 @@ function App() {
         onServerSettingsSaved={handleServerSettingsSaved}
         modelsReloadKey={modelsReloadKey}
         appUpdate={appUpdate}
+        settings={settings}
+        setSettings={setSettings}
       />
 
       <div className="md:hidden px-4 pt-3" {...inertSi(progressOpen)}>

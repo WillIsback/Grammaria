@@ -157,6 +157,14 @@ describe("Paramètres → Mises à jour", () => {
         onServerSettingsSaved={vi.fn()}
         modelsReloadKey={0}
         appUpdate={appUpdate}
+        settings={{
+          mode: "formel",
+          fixGrammar: true,
+          fixSpelling: true,
+          fixSyntax: true,
+          fixStyle: true,
+        }}
+        setSettings={vi.fn()}
       />,
     );
 
