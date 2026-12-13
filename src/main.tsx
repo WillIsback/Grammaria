@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.tsx";
+import { Bulle } from "./components/Bulle.tsx";
 import "./index.css";
 
 const rootEl = document.getElementById("root");
@@ -9,7 +10,7 @@ function rendre(): void {
   if (!rootEl) return;
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>
-      <App />
+      {new URLSearchParams(location.search).get("vue") === "bulle" ? <Bulle /> : <App />}
     </React.StrictMode>,
   );
 }

@@ -53,6 +53,11 @@ interface Props {
    */
   revision?: QuestionRevision | null;
   onRevisionAnswer?: (correct: boolean) => void;
+  /**
+   * Bulle de correction (#161) : « Remplacer » et « Ignorer » au lieu de
+   * « Copier » et « Réinitialiser », sans en-tête ni statistiques.
+   */
+  bulle?: boolean;
 }
 
 const COPY_ICON = (
@@ -107,7 +112,9 @@ export function Output({
   onChoiceAnswer,
   revision = null,
   onRevisionAnswer,
+  bulle = false,
 }: Props) {
+  const copier = bulle ? "Remplacer" : "Copier";
   // Question de révision : visible pendant l'attente ; après une réponse, son
   // retour reste affiché. L'état de réponse est lié à la question posée.
   const [revisionRepondue, setRevisionRepondue] = useState<number | null>(null);
@@ -207,7 +214,7 @@ export function Output({
           ref={groupRef}
           role="group"
           tabIndex={-1}
-          aria-label="Copier le texte corrigé en choisissant la bonne forme"
+          aria-label={`${copier} le texte corrigé en choisissant la bonne forme`}
           aria-describedby={questionId}
           className={`flex gap-2 min-w-0 rounded-xl focus-visible:outline focus-visible:outline-2
             focus-visible:outline-offset-2 focus-visible:outline-brand-500
@@ -217,8 +224,8 @@ export function Output({
             <button
               key={forme.texte}
               type="button"
-              aria-label={`Copier avec « ${forme.texte} »`}
-              title={`Copier avec « ${forme.texte} »`}
+              aria-label={`${copier} avec « ${forme.texte} »`}
+              title={`${copier} avec « ${forme.texte} »`}
               onClick={() => {
                 // Un seul clic : le texte corrigé est copié quelle que soit la forme.
                 copy();
@@ -250,10 +257,10 @@ export function Output({
           className={`${actionsInHeader ? "px-4" : "flex-1 px-5"} ${copyClass}`}
         >
           {COPY_ICON}
-          Copier
+          {copier}
         </button>
       )}
-      {!isLoading && (
+      {(bulle || !isLoading) && (
         <button
           type="button"
           onClick={onReset}
@@ -263,7 +270,7 @@ export function Output({
                       hover:text-gray-700 dark:hover:text-gray-200
                       transition-all duration-200`}
         >
-          Réinitialiser
+          {bulle ? "Ignorer" : "Réinitialiser"}
         </button>
       )}
     </>
@@ -286,7 +293,7 @@ export function Output({
           {/* Avec deux formes longues, les boutons passent à la ligne plutôt que d'être tronqués. */}
           <div
             className={`flex items-center justify-between gap-x-4 gap-y-2 mb-4 md:min-h-10
-              ${choixEnAttente ? "flex-wrap" : ""}`}
+              ${choixEnAttente ? "flex-wrap" : ""} ${bulle ? "hidden" : ""}`}
           >
             <div className={choixEnAttente ? "flex-1 basis-0 min-w-[7rem]" : "min-w-0"}>
               <h2 className="text-sm font-semibold text-gray-900 dark:text-white whitespace-nowrap">
@@ -319,8 +326,8 @@ export function Output({
           {actionsInHeader && outputText && message}
 
           <div
-            className="flex-1 min-h-[320px] lg:min-h-[420px] bg-white dark:bg-gray-800/50 p-5 rounded-2xl
-              border border-gray-200/60 dark:border-gray-700/60 shadow-subtle"
+            className={`${bulle ? "" : "flex-1 min-h-[320px] lg:min-h-[420px]"} bg-white dark:bg-gray-800/50 p-5 rounded-2xl
+              border border-gray-200/60 dark:border-gray-700/60 shadow-subtle`}
           >
             {outputText ? (
               <p
@@ -373,7 +380,7 @@ export function Output({
 
           {outputText && (
             <div className="animate-slide-up">
-              <div className="mt-5 grid grid-cols-2 gap-3">
+              <div className={`mt-5 grid grid-cols-2 gap-3 ${bulle ? "hidden" : ""}`}>
                 <StatCard
                   label="Temps"
                   icon={

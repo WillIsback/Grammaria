@@ -1,0 +1,50 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { Bulle } from "../../src/components/Bulle";
+import { Output } from "../../src/components/Output";
+
+function bureau(selection: unknown) {
+  const invoke = vi.fn((commande: string) =>
+    Promise.resolve(commande === "integration_selection" ? selection : undefined),
+  );
+  (window as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke, Channel: class {} } };
+  return invoke;
+}
+
+afterEach(() => delete (window as { __TAURI__?: unknown }).__TAURI__);
+
+// #161 : la bulle explique un refus ou une sélection vide ; Échap la ferme.
+describe("Bulle de correction", () => {
+  it("application non autorisée : dit où l'autoriser", async () => {
+    bureau({ etat: "refusee", application: "gedit" });
+    render(<Bulle />);
+    expect(await screen.findByText(/Application non autorisée \(gedit\)/)).toBeTruthy();
+  });
+
+  it("sélection vide, puis Échap ferme la bulle sans rien changer", async () => {
+    const invoke = bureau({ etat: "vide" });
+    render(<Bulle />);
+    expect(await screen.findByText(/Aucun texte sélectionné/)).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(invoke).toHaveBeenCalledWith("integration_fermer", undefined);
+  });
+
+  it("Remplacer et Ignorer à la place de Copier et Réinitialiser", () => {
+    const onCopy = vi.fn();
+    render(
+      <Output
+        bulle
+        outputText="Ils ont fini."
+        corrections={[]}
+        stats={{ processingTime: 0, modificationCount: 0 }}
+        isLoading={false}
+        onCopy={onCopy}
+        onReset={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remplacer" }));
+    expect(onCopy).toHaveBeenCalledWith("Ils ont fini.");
+    expect(screen.getByRole("button", { name: "Ignorer" })).toBeTruthy();
+    expect(screen.queryByText("Résultat corrigé")?.closest(".hidden")).toBeTruthy();
+  });
+});
