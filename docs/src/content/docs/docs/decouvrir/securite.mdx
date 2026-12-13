@@ -32,6 +32,10 @@ Les détails techniques et le raisonnement d'exploitation ne sont pas publiés, 
 
 L'audit confirme par ailleurs plusieurs points solides : requêtes de base de données paramétrées, rendu sans HTML brut (pas d'injection de contenu), chaîne de mise à jour signée, clé au trousseau, effacement sécurisé du journal, moteur sans dépendance externe.
 
+## Contrôles à chaque version
+
+Chaque modification passe une analyse du code (CodeQL), un contrôle des dépendances (avis de sécurité, licences, provenance), une recherche de secrets et un audit des workflows. Chaque paquet publié est accompagné de la liste de ses composants (SBOM) et d'une attestation de provenance qui prouve qu'il a été construit par la chaîne publique du projet : `gh attestation verify <fichier> -R WillIsback/Grammaria`.
+
 ## Signaler une vulnérabilité
 
 Si vous pensez avoir trouvé une faille, **signalez-la en privé**, sans la publier ni ouvrir une *issue* publique : utilisez le **signalement privé de GitHub** sur le dépôt, onglet **Security → Report a vulnerability** ([lien direct](https://github.com/WillIsback/Grammaria/security/advisories/new)).

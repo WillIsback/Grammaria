@@ -72,6 +72,20 @@ Des exports d'exemple, valides et altérés, sont dans `tests/fixtures/beta/`.
 - Le pilote du journal du serveur utilise `bun:sqlite`, indisponible sous Vitest : ses tests sont dans `tests-bun/` et tournent avec `bun test`. Sous Vitest, le journal est testé avec le SQLite de Node, par le pilote du bureau et des commandes Rust simulées.
 - `server.ts` ne peut pas être importé sous Vitest ; plusieurs tests vérifient son code source directement.
 
+## Contrôles de la CI
+
+Chaque PR vers `main` passe les mêmes contrôles que Syntheo :
+
+| Workflow | Contrôles |
+|---|---|
+| `ci.yml` | `vp check`, `vp test`, builds, tests du journal ; workflows (actionlint, zizmor) |
+| `build-desktop.yml` | build Tauri Linux et Windows, `cargo test`, `cargo clippy -D warnings`, autotest |
+| `ci-security.yml` | Dependency Review, `cargo deny` (`deny.toml`), Trivy, Gitleaks (`.gitleaks.toml`), registre d'exceptions |
+| `ci-codeql.yml` | CodeQL `security-extended` : TypeScript sur PR, Rust avec l'étiquette `ci:rust`, les deux chaque semaine et avant chaque release |
+| `docs.yml` | build du site |
+
+Une alerte acceptée (`deny.toml`, `.trivyignore`) se déclare dans `.github/security-exceptions.yml`, motivée et datée : la CI échoue à son expiration. La release ajoute un SBOM CycloneDX et une attestation de provenance par paquet. Le préflight de grammaria-dev-tools (`scripts/preflight.sh`) rejoue ces contrôles en local.
+
 ## Hook de pre-commit
 
 `vp check --fix` s'exécute sur les fichiers indexés à chaque commit. La variable `VP_GIT_HOOKS=0` désactive l'installation du hook.
