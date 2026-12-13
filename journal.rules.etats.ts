@@ -99,7 +99,7 @@ export const CHAMPS_ETAT = [
   "relapses",
 ] as const satisfies readonly (keyof RuleState)[];
 
-export const colonne = (champ: string) => champ.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+const colonne = (champ: string) => champ.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
 /** Colonnes de `rule_states` lues sous le nom des champs de `RuleState`. */
 export const SELECT_ETAT = CHAMPS_ETAT.map((c) => `${colonne(c)} AS ${c}`).join(", ");
 export const COLONNES_ETAT = CHAMPS_ETAT.map(colonne).join(", ");
@@ -156,8 +156,8 @@ export const PURGE_REGLES: readonly Statement[] = [
 export const placeholders = (n: number) => Array(n).fill("?").join(", ");
 
 /** Ordre de `ORDER BY` de SQLite sur du texte (octets UTF-8). */
-export const encodeur = new TextEncoder();
-export function comparerBinaire(a: string, b: string): number {
+const encodeur = new TextEncoder();
+function comparerBinaire(a: string, b: string): number {
   const x = encodeur.encode(a);
   const y = encodeur.encode(b);
   const n = Math.min(x.length, y.length);
