@@ -31,9 +31,11 @@ export function CasesACocher<K extends string>({
   return (
     <div className="space-y-0.5">
       {cases.map(({ key, checked, titre, aide, disabled }) => (
+        // `relative` : la case `sr-only` reste dans sa ligne, sinon le focus au
+        // clic fait défiler tout le modal jusqu'à elle (#189).
         <label
           key={key}
-          className="flex items-start gap-2.5 px-3 py-2 rounded-xl cursor-pointer
+          className="relative flex items-start gap-2.5 px-3 py-2 rounded-xl cursor-pointer
             hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
         >
           <input

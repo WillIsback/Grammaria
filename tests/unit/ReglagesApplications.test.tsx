@@ -91,6 +91,17 @@ describe("Paramètres → Raccourci global", () => {
     });
   });
 
+  it("application cochée sans raccourci : invite à l'activer (#188)", async () => {
+    bureau({
+      arrierePlan: true,
+      demarrageSession: false,
+      applications: ["firefox"],
+      raccourci: null,
+    });
+    render(<ReglagesApplications />);
+    expect(await screen.findByText(/Activez le raccourci global/)).toBeTruthy();
+  });
+
   it("sous Wayland, explique pourquoi il n'est pas disponible", async () => {
     bureau(base, true);
     render(<ReglagesApplications />);

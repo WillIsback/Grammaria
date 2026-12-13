@@ -127,6 +127,12 @@ export function ReglagesApplications() {
       )}
 
       <h3 className={sectionTitle + " mt-6"}>Applications autorisées</h3>
+      {!wayland && reglages.raccourci === null && reglages.applications.length > 0 && (
+        <p role="status" className="mb-2 text-sm text-amber-700 dark:text-amber-400">
+          Activez le raccourci global ci-dessus : sélectionnez ensuite du texte dans une application
+          cochée, puis pressez le raccourci pour ouvrir la correction.
+        </p>
+      )}
       <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
         Le raccourci ne corrige que dans les applications cochées. Toutes sont coupées par défaut.
       </p>

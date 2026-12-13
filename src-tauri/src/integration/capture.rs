@@ -26,20 +26,24 @@ pub(super) enum Source {
 pub(super) fn capturer(app: &AppHandle) {
     let etat = app.state::<Integration>();
     let autorisees = etat.reglages().applications;
-    let capture = match applications::premier_plan() {
-        Some(id) if applications::autorisee(&id, &autorisees) => {
-            if sans_permission() {
-                Capture {
-                    selection: Selection::Permission,
-                    source: Source::PressePapiers(None),
-                }
-            } else {
-                copier_selection(app)
-            }
-        }
-        id => Capture {
+    let id = applications::premier_plan().unwrap_or_default();
+    // Sans correspondance directe, l'application installée qui porte cet alias (#188).
+    let reconnue = (!applications::autorisee(&id, &autorisees))
+        .then(|| applications::reconnaitre(&id))
+        .flatten();
+    let autorisee = match &reconnue {
+        None => applications::autorisee(&id, &autorisees),
+        Some(a) => applications::autorisee(&a.id, &autorisees),
+    };
+    let capture = match () {
+        _ if autorisee && sans_permission() => Capture {
+            selection: Selection::Permission,
+            source: Source::PressePapiers(None),
+        },
+        _ if autorisee => copier_selection(app),
+        _ => Capture {
             selection: Selection::Refusee {
-                application: id.map(|id| applications::nom(&id)).unwrap_or_default(),
+                application: reconnue.map_or(id, |a| a.nom),
             },
             source: Source::PressePapiers(None),
         },
