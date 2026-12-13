@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   construireExport,
   estIdentifiantRegle,
@@ -14,6 +14,7 @@ import {
 import type { EntreeMesure } from "../../src/analysis/progression/mesure";
 import { MESURE } from "../../src/analysis/progression/reglages";
 import { SEUILS } from "../../src/analysis/regles/seuils";
+import { activerTemoins, groupeDe } from "../../src/analysis/regles/temoins";
 
 const JOUR = 24 * 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 0, 5, 9, 41);
@@ -68,13 +69,49 @@ function chaines(valeur: unknown): string[] {
   return [];
 }
 
+describe("construireExport — règles témoins (#94)", () => {
+  afterEach(() => activerTemoins(false));
+  const avecSignalement = (): EntreeMesure => {
+    const j = journal();
+    return { ...j, events: [{ at: jour(8), ruleKey: "PAIRE:a/à", type: "signalee" }, ...j.events] };
+  };
+  const exporter = () =>
+    construireExport({
+      application: "0.9.0",
+      plateforme: "bureau",
+      participant: PARTICIPANT,
+      journal: avecSignalement(),
+      now: jour(31),
+    });
+
+  it("porte le groupe tiré des règles du cycle et la semaine du premier signalement", () => {
+    activerTemoins(true);
+    const exp = exporter();
+    expect(validerExport(exp).ok).toBe(true);
+    expect(exp.regles[0]).toMatchObject({
+      tirage: groupeDe("PAIRE:a/à", PARTICIPANT),
+      semaineSignalement: 1,
+    });
+    expect(exp.regles[1].tirage).toBe(groupeDe("ACCORD_SUJET_VERBE", PARTICIPANT));
+    expect(exp.regles[2]).not.toHaveProperty("tirage");
+  });
+
+  it("sans tirage actif, aucun groupe ; un export de version 1 reste valide", () => {
+    const exp = exporter();
+    expect(exp.regles.some((r) => "tirage" in r)).toBe(false);
+    const v1 = { ...structuredClone(exp), version: 1 };
+    for (const r of v1.regles) delete r.semaineSignalement;
+    expect(validerExport(v1).ok).toBe(true);
+  });
+});
+
 describe("construireExport", () => {
   it("semaines relatives, règles suivies et comparaison, synthèse et seuils", () => {
     const exp = exemple();
     expect(validerExport(exp)).toEqual({ ok: true, export: exp });
     expect(exp).toMatchObject({
       format: "grammaria-beta",
-      version: 1,
+      version: 2,
       application: "0.5.0",
       plateforme: "bureau",
       participant: PARTICIPANT,
@@ -205,7 +242,8 @@ describe("validerExport : refuse tout ce qui sort du format", () => {
     ["nombre écrit en chaîne", (e) => (e.semaines[1].mots = "150")],
     ["champ manquant", (e) => delete e.synthese.acquises.restees],
     ["mauvais format", (e) => (e.format = "autre")],
-    ["mauvaise version", (e) => (e.version = 2)],
+    ["mauvaise version", (e) => (e.version = 3)],
+    ["tirage inconnu", (e) => (e.regles[0].tirage = "aucun" as never)],
     ["plateforme inconnue", (e) => (e.plateforme = "mac de Jean")],
     ["participant en majuscules", (e) => (e.participant = PARTICIPANT.toUpperCase())],
     ["participant dérivé d'un nom", (e) => (e.participant = "jean.dupont@example.com")],

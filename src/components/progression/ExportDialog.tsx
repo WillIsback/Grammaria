@@ -102,7 +102,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         >
           <li>
             Le fichier contient des chiffres : textes, mots et fautes de chaque semaine, et pour
-            chaque faute suivie, combien de fois elle revenait avant et depuis la première astuce.
+            chaque faute suivie, combien de fois elle revenait avant et depuis la première astuce,
+            et si elle a été travaillée tout de suite ou différée par tirage au sort.
           </li>
           <li>
             Il ne contient aucun de vos textes, aucun mot, aucune date ni aucun nom : seulement un
