@@ -32,15 +32,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Grammaria est sous GPL-3.0-or-later : seules les licences qui imposent
-      # plus (AGPL, SSPL) sont refusées.
-      - name: Dependency Review
-        if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: high
-          deny-licenses: "AGPL-3.0-only, AGPL-3.0-or-later, SSPL-1.0"
-
       - name: Registre des exceptions de sécurité
         run: bash scripts/securite/exceptions.sh
 
@@ -70,6 +61,16 @@ jobs:
         with:
           sarif_file: trivy.sarif
           category: trivy-fs
+
+      # Demande le graphe de dépendances du dépôt (Settings > Code security).
+      # Grammaria est sous GPL-3.0-or-later : seules les licences qui imposent
+      # plus (AGPL, SSPL) sont refusées.
+      - name: Dependency Review
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          deny-licenses: "AGPL-3.0-only, AGPL-3.0-or-later, SSPL-1.0"
 
   secret-leak:
     name: Fuite de secrets (Gitleaks)
