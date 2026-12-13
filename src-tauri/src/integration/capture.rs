@@ -6,6 +6,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use super::bulle::ouvrir_bulle;
+use super::wayland::{self, Session};
 use super::{Integration, Selection};
 use crate::applications;
 use crate::logs;
@@ -16,39 +17,76 @@ pub(super) struct Capture {
 }
 
 /// Où va le texte accepté : presse-papiers d'avant la copie, rendu à la fin
-/// (texte seulement), ou canal d'une extension de navigateur (#163).
+/// (texte seulement), canal d'une extension de navigateur (#163), ou Wayland
+/// (#187) : texte accepté copié, puis recollé par `wtype` si vrai.
 pub(super) enum Source {
     PressePapiers(Option<String>),
+    Wayland(bool),
     Extension(std::sync::mpsc::Sender<Option<String>>),
 }
 
-/// Raccourci pressé : copie la sélection si l'application est autorisée, puis ouvre la bulle.
+/// Raccourci pressé ou `--corriger` : copie la sélection si l'application est
+/// autorisée, puis ouvre la bulle.
 pub(super) fn capturer(app: &AppHandle) {
-    let etat = app.state::<Integration>();
-    let autorisees = etat.reglages().applications;
-    let id = applications::premier_plan().unwrap_or_default();
+    let capture = lire(app);
+    ouvrir(app, capture, None);
+}
+
+/// La capture seule, sans la bulle (au démarrage, avant la fenêtre principale).
+pub(super) fn lire(app: &AppHandle) -> Capture {
+    let session = Session::lire();
+    let autorisees = app.state::<Integration>().reglages().applications;
+    // Sous Wayland hors Hyprland, la fenêtre active est illisible : le déclenchement
+    // manuel vaut consentement.
+    let id = match session {
+        Session::Native => applications::premier_plan(),
+        Session::Hyprland => wayland::fenetre_active(),
+        Session::Wayland => None,
+    }
+    .unwrap_or_default();
     // Sans correspondance directe, l'application installée qui porte cet alias (#188).
     let reconnue = (!applications::autorisee(&id, &autorisees))
         .then(|| applications::reconnaitre(&id))
         .flatten();
-    let autorisee = match &reconnue {
-        None => applications::autorisee(&id, &autorisees),
-        Some(a) => applications::autorisee(&a.id, &autorisees),
+    let autorisee = session == Session::Wayland
+        || match &reconnue {
+            None => applications::autorisee(&id, &autorisees),
+            Some(a) => applications::autorisee(&a.id, &autorisees),
+        };
+    let rien = |selection| Capture {
+        selection,
+        source: Source::PressePapiers(None),
     };
-    let capture = match () {
-        _ if autorisee && sans_permission() => Capture {
-            selection: Selection::Permission,
+    match session {
+        _ if !autorisee => rien(Selection::Refusee {
+            application: reconnue.map_or(id, |a| a.nom),
+        }),
+        Session::Native if sans_permission() => rien(Selection::Permission),
+        Session::Native => copier_selection(app),
+        _ => lire_wayland(session).unwrap_or_else(|message| rien(Selection::Erreur { message })),
+    }
+}
+
+/// Hyprland : sélection primaire, recollée par `wtype` s'il est là. Ailleurs : le
+/// presse-papiers. Le texte accepté reste copié.
+fn lire_wayland(session: Session) -> Result<Capture, String> {
+    let hyprland = session == Session::Hyprland;
+    let texte = wayland::lire(hyprland)?;
+    if texte.trim().is_empty() {
+        return Ok(Capture {
+            selection: Selection::Vide,
             source: Source::PressePapiers(None),
+        });
+    }
+    let path = std::env::var("PATH").ok();
+    let coller = hyprland && wayland::wtype_present(path.as_deref());
+    Ok(Capture {
+        selection: Selection::Texte {
+            texte,
+            presse_papiers: !coller,
         },
-        _ if autorisee => copier_selection(app),
-        _ => Capture {
-            selection: Selection::Refusee {
-                application: reconnue.map_or(id, |a| a.nom),
-            },
-            source: Source::PressePapiers(None),
-        },
-    };
-    ouvrir(app, capture, None);
+        source: Source::Wayland(coller),
+    })
 }
 
 /// Bulle près du curseur, ou de `point` (champ d'une extension, pixels physiques).
@@ -81,7 +119,10 @@ fn copier_selection(app: &AppHandle) -> Capture {
         if let Ok(copie) = presse_papiers.read_text() {
             if !copie.trim().is_empty() {
                 return Capture {
-                    selection: Selection::Texte { texte: copie },
+                    selection: Selection::Texte {
+                        texte: copie,
+                        presse_papiers: false,
+                    },
                     source: Source::PressePapiers(origine),
                 };
             }

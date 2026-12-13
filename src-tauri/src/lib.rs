@@ -40,8 +40,12 @@ pub fn run() {
         return natif::hote().unwrap_or_default();
     }
     tauri::Builder::default()
-        // Un second lancement remet la fenêtre existante au premier plan.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        // Un second lancement remet la fenêtre existante au premier plan,
+        // sauf `--corriger` (#187), relayé à la capture.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if integration::relayer(app, &args) {
+                return;
+            }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.show();
@@ -202,6 +206,7 @@ pub fn run() {
                 // Extensions de navigateur (#163) : jamais pendant l'autotest.
                 natif::demarrer(app.handle(), &data_dir);
             }
+            integration::corriger_au_demarrage(app.handle());
             if integration::lance_en_arriere_plan(app.handle()) {
                 fenetre = fenetre.visible(false);
             }

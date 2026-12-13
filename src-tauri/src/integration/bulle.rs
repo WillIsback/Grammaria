@@ -6,7 +6,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut};
 
 use super::capture::{combinaison, rendre_presse_papiers, Source};
-use super::Integration;
+use super::{wayland, Integration};
 use crate::logs;
 
 const BULLE: &str = "bulle";
@@ -42,7 +42,11 @@ pub(super) fn ouvrir_bulle(app: &AppHandle, point: Option<(f64, f64)>) -> tauri:
     }
     let page = WebviewUrl::App("index.html?vue=bulle".into());
     let bulle = crate::proteger(WebviewWindowBuilder::new(app, BULLE, page))
-        .title("Grammaria")
+        // Titre propre sous Wayland, pour une règle « flottante » du compositeur (#187).
+        .title(match super::wayland() {
+            true => "Grammaria - bulle",
+            false => "Grammaria",
+        })
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
@@ -87,6 +91,11 @@ pub(super) fn terminer(app: &AppHandle, texte: Option<String>) {
     let _ = app.global_shortcut().unregister(echap());
     let origine = match source {
         Source::Extension(canal) => return drop(canal.send(texte)),
+        Source::Wayland(coller) => {
+            return drop(std::thread::spawn(move || {
+                texte.map(|t| recoller_wayland(&t, coller))
+            }))
+        }
         Source::PressePapiers(origine) => origine,
     };
     let app = app.clone();
@@ -107,4 +116,23 @@ pub(super) fn terminer(app: &AppHandle, texte: Option<String>) {
         }
         rendre_presse_papiers(&app, origine);
     });
+}
+
+/// Wayland (#187) : texte accepté dans le presse-papiers, puis Ctrl+V par `wtype`
+/// si `coller` ; sinon il y reste, à coller avec Ctrl+V.
+fn recoller_wayland(texte: &str, coller: bool) {
+    let resultat = wayland::ecrire(texte).and_then(|()| match coller {
+        true => {
+            sleep(Duration::from_millis(200));
+            wayland::coller()
+        }
+        false => Ok(()),
+    });
+    if let Err(erreur) = resultat {
+        logs::ecrire(
+            logs::Niveau::Erreur,
+            "intégration",
+            &format!("Collage : {erreur}"),
+        );
+    }
 }
