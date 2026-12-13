@@ -1,0 +1,94 @@
+use std::thread::sleep;
+use std::time::Duration;
+
+use enigo::{Direction, Enigo, Key, Keyboard};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+
+use super::bulle::ouvrir_bulle;
+use super::{Integration, Selection};
+use crate::applications;
+use crate::logs;
+
+pub(super) struct Capture {
+    pub(super) selection: Selection,
+    /// Presse-papiers d'avant la copie, rendu à la fin (texte seulement).
+    pub(super) origine: Option<String>,
+}
+
+/// Raccourci pressé : copie la sélection si l'application est autorisée, puis ouvre la bulle.
+pub(super) fn capturer(app: &AppHandle) {
+    let etat = app.state::<Integration>();
+    let autorisees = etat.reglages().applications;
+    let capture = match applications::premier_plan() {
+        Some(id) if applications::autorisee(&id, &autorisees) => copier_selection(app),
+        id => Capture {
+            selection: Selection::Refusee {
+                application: id.map(|id| applications::nom(&id)).unwrap_or_default(),
+            },
+            origine: None,
+        },
+    };
+    *etat.capture.lock().unwrap_or_else(|e| e.into_inner()) = Some(capture);
+    if let Err(erreur) = ouvrir_bulle(app) {
+        logs::ecrire(
+            logs::Niveau::Erreur,
+            "intégration",
+            &format!("Bulle : {erreur}"),
+        );
+    }
+}
+
+/// Ctrl+C simulé, puis lecture du presse-papiers (vidé avant, pour savoir si la copie a eu lieu).
+fn copier_selection(app: &AppHandle) -> Capture {
+    let presse_papiers = app.clipboard();
+    let origine = presse_papiers.read_text().ok();
+    let _ = presse_papiers.clear();
+    if let Err(erreur) = combinaison('c') {
+        logs::ecrire(
+            logs::Niveau::Erreur,
+            "intégration",
+            &format!("Copie : {erreur}"),
+        );
+    }
+    for _ in 0..15 {
+        sleep(Duration::from_millis(30));
+        if let Ok(copie) = presse_papiers.read_text() {
+            if !copie.trim().is_empty() {
+                return Capture {
+                    selection: Selection::Texte { texte: copie },
+                    origine,
+                };
+            }
+        }
+    }
+    rendre_presse_papiers(app, origine);
+    Capture {
+        selection: Selection::Vide,
+        origine: None,
+    }
+}
+
+/// Ctrl + `lettre`, après avoir relâché les modificateurs restés enfoncés.
+pub(super) fn combinaison(lettre: char) -> Result<(), String> {
+    let mut clavier = Enigo::new(&enigo::Settings::default()).map_err(|e| e.to_string())?;
+    for touche in [Key::Shift, Key::Alt, Key::Meta] {
+        let _ = clavier.key(touche, Direction::Release);
+    }
+    clavier
+        .key(Key::Control, Direction::Press)
+        .map_err(|e| e.to_string())?;
+    let frappe = clavier.key(Key::Unicode(lettre), Direction::Click);
+    clavier
+        .key(Key::Control, Direction::Release)
+        .map_err(|e| e.to_string())?;
+    frappe.map_err(|e| e.to_string())
+}
+
+pub(super) fn rendre_presse_papiers(app: &AppHandle, origine: Option<String>) {
+    let presse_papiers = app.clipboard();
+    let _ = match origine {
+        Some(texte) => presse_papiers.write_text(texte),
+        None => presse_papiers.clear(),
+    };
+}
