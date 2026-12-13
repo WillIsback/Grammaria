@@ -26,7 +26,10 @@ const HOP_BY_HOP_HEADERS = [
 export function upstreamHeaders(incoming: Headers, apiKey?: string): Headers {
   const headers = new Headers(incoming);
   for (const name of HOP_BY_HOP_HEADERS) headers.delete(name);
+  // Sans clé, le « Bearer » factice de l'interface ne part pas : un serveur
+  // strict le refuse (Syntheo #927). Une clé fournie par le client passe.
   if (apiKey) headers.set("Authorization", `Bearer ${apiKey}`);
+  else if (headers.get("authorization") === "Bearer no-key-needed") headers.delete("authorization");
   return headers;
 }
 
@@ -46,25 +49,42 @@ export const AUTO_MODEL = "auto";
 
 export interface UpstreamModel {
   id: string;
-  /** Champ non standard renvoyé par certains fournisseurs (Albert…). */
+  /** Champs non standard : usage déclaré par le serveur (Albert, vLLM, passerelles…). */
   type?: string;
+  task?: string;
+  capability?: string;
 }
 
-const CHAT_MODEL_TYPES = new Set(["text-generation", "chat", "chat-completion", "llm"]);
+/** Usages déclarés (`capability`, sinon `type` ou `task`), repris de Syntheo 0.9.0. */
+const DECLARE_REDIGE = new Set(
+  "llm vlm chat chat-completion completion completions text-generation image-text-to-text conversational".split(
+    " ",
+  ),
+);
+const DECLARE_AUTRE = new Set(
+  "transcription automatic-speech-recognition speech-to-text asr audio-transcription embedding embeddings text-embeddings-inference feature-extraction sentence-similarity rerank reranker reranking text-classification moderation text-to-speech tts diarization image-generation text-to-image".split(
+    " ",
+  ),
+);
+/** Sans déclaration : un mot borné du nom dit que le modèle ne rédige pas. */
+const NOM_AUTRE =
+  /(?:^|[^a-z0-9])(?:asr|whisper|stt|tts|embeds?|embeddings?|rerank(?:er|ing)?|ocr|guard|moderation)(?:$|[^a-z0-9])/i;
+
+/** Vrai si le modèle rédige : la déclaration du serveur l'emporte sur le nom. */
+function redige(m: UpstreamModel): boolean {
+  const declare = [m.capability, m.type, m.task]
+    .map((v) => (typeof v === "string" ? v.toLowerCase() : ""))
+    .find((v) => DECLARE_REDIGE.has(v) || DECLARE_AUTRE.has(v));
+  return declare ? DECLARE_REDIGE.has(declare) : !NOM_AUTRE.test(m.id);
+}
 
 /**
- * Premier modèle de génération de texte de la liste. Quand le fournisseur
- * indique un type, les modèles d'embedding, de reranking, de transcription ou
- * d'OCR sont écartés ; sinon le premier modèle est retenu.
+ * Premier modèle qui rédige, dans l'ordre du serveur (souvent son modèle
+ * recommandé en tête). Écarte transcription, embeddings, reranking, OCR… par
+ * l'usage déclaré, sinon par le nom. null si aucun ne rédige.
  */
 export function pickChatModel(models: UpstreamModel[]): string | null {
-  const withId = models.filter((m) => typeof m?.id === "string" && m.id.length > 0);
-  const typed = withId.filter((m) => typeof m.type === "string");
-  if (typed.length > 0) {
-    const chat = typed.find((m) => CHAT_MODEL_TYPES.has((m.type ?? "").toLowerCase()));
-    if (chat) return chat.id;
-  }
-  return withId[0]?.id ?? null;
+  return models.find((m) => typeof m?.id === "string" && m.id.length > 0 && redige(m))?.id ?? null;
 }
 
 /**

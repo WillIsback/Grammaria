@@ -15,6 +15,9 @@ export type CauseErreurModele =
   | "cle"
   | "introuvable"
   | "delai"
+  | "quota"
+  | "indisponible"
+  | "certificat"
   | "autre";
 
 /** Statut HTTP de l'erreur : champ `status`, sinon « HTTP 401 » dans son message. */
@@ -31,6 +34,7 @@ function messageDe(err: unknown): string {
   return typeof err === "string" ? err : "";
 }
 
+const CERTIFICAT = /certificat|certificate|UnknownIssuer|self[- ]signed|CERT_|unable to verify/i;
 const DELAI = /délai dépassé|timed? ?out|timeout|ETIMEDOUT/i;
 const RESEAU =
   /injoignable|connect|connexion|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|getaddrinfo|dns|fetch failed|Failed to fetch|network|unreachable|refused|certificat|certificate|tls|ssl/i;
@@ -43,9 +47,11 @@ export function classerErreurModele(err: unknown): CauseErreurModele {
   if (statut === 401 || statut === 403) return "cle";
   if (statut === 404) return "introuvable";
   if (statut === 408 || statut === 504) return "delai";
-  if (statut === 502 || statut === 503) return "injoignable";
+  if (statut === 429) return "quota";
+  if (statut === 502 || statut === 503) return "indisponible";
   if (/aucun modèle de génération/i.test(message)) return "introuvable";
   if (statut === null) {
+    if (CERTIFICAT.test(message)) return "certificat";
     if (DELAI.test(message)) return "delai";
     if (RESEAU.test(message)) return "injoignable";
   }
@@ -75,6 +81,14 @@ export function messageErreurModele(cause: CauseErreurModele, modifiable: boolea
       return modifiable
         ? "Le modèle demandé est introuvable. Vérifiez son adresse dans Paramètres → IA, puis choisissez un modèle dans la liste."
         : "Le modèle demandé est introuvable. Choisissez-en un autre dans Paramètres → IA.";
+    case "quota":
+      return "Le quota du modèle est atteint. Réessayez dans quelques minutes.";
+    case "indisponible":
+      return "Le service du modèle est momentanément indisponible. Réessayez dans un instant.";
+    case "certificat":
+      return modifiable
+        ? "Le certificat du serveur du modèle n'est pas reconnu par cet ordinateur. Vérifiez son adresse dans Paramètres → IA, ou faites installer son autorité de certification."
+        : "Le certificat du serveur du modèle n'est pas reconnu. Prévenez la personne qui gère Grammaria.";
     case "delai":
       return "Le modèle a mis trop de temps à répondre. Réessayez, ou corrigez un texte plus court.";
     default:
