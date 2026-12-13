@@ -116,7 +116,8 @@ jobs:
           # signature ad hoc seulement (`bundle.macOS.signingIdentity: "-"`), ni
           # certificat Apple ni notarisation. `app` produit l'archive de mise à jour.
           - name: macOS
-            os: macos-14
+            # Apple Silicon (arm64) ; macos-14 n'est plus fourni par GitHub.
+            os: macos-latest
             bundles: app,dmg
             target: universal-apple-darwin
             artifact: grammaria-desktop-macos

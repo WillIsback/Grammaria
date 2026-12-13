@@ -242,7 +242,7 @@ jobs:
             | Autre Linux | `amd64.AppImage` |
             | Mac (Apple Silicon et Intel), **expérimental** | `universal_experimental.dmg` |
 
-            L'installeur macOS est **expérimental** : non signé par Apple et non testé sur un vrai Mac avant publication. À la première ouverture, macOS le bloque : Réglages Système › Confidentialité et sécurité › « Ouvrir quand même ». Marche à suivre : [grammaria.fr/demarrer/application-bureau](https://grammaria.fr/demarrer/application-bureau/#macos). Vos retours sont bienvenus.
+            L'installeur macOS est **expérimental** : non signé par Apple et non testé sur un vrai Mac avant publication. À la première ouverture, macOS le bloque : Réglages Système › Confidentialité et sécurité › « Ouvrir quand même ». Marche à suivre : [grammaria.fr/docs/demarrer/application-bureau](https://grammaria.fr/docs/demarrer/application-bureau/#macos). Vos retours sont bienvenus.
 
             Les autres fichiers servent aux services informatiques (`.msi`), aux vérifications et aux mises à jour (`.sig`, `latest.json`, `SHA256SUMS`), à l'inventaire des composants (`grammaria.cdx.json`, SBOM CycloneDX) et à l'installation sur un serveur (`install.sh`). Provenance d'un paquet : `gh attestation verify <fichier> -R ${{ github.repository }}`.
 
