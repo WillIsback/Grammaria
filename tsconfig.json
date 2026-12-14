@@ -17,5 +17,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["api", "src", "tests", "tests-bun", "scripts", "*.ts"]
+  "include": ["api", "src", "extensions", "tests", "tests-bun", "scripts", "*.ts"]
 }

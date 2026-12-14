@@ -1,0 +1,7 @@
+{
+  "name": "fr.willisback.grammaria",
+  "description": "Grammaria, correcteur de français",
+  "path": "..\\grammaria.exe",
+  "type": "stdio",
+  "allowed_extensions": ["grammaria@willisback.fr", "grammaria-thunderbird@willisback.fr"]
+}

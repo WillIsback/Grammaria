@@ -10,44 +10,40 @@
 //!   plan (si elle est autorisée), l'ouvre dans la bulle (#161), recolle le
 //!   texte accepté puis rend le presse-papiers d'origine. Le texte ne quitte
 //!   pas la machine (hors modèle choisi par l'utilisateur) et n'est jamais
-//!   écrit dans un journal. Sous Wayland, le raccourci n'est pas disponible.
+//!   écrit dans un journal.
+//! - Wayland (#187) : pas de raccourci global ; `grammaria --corriger`, lié à un
+//!   raccourci du bureau, lance la même capture (voir `wayland.rs`).
 //!
 //! Les réglages sont dans `integration.json`, à côté de `settings.json`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::thread::sleep;
-use std::time::Duration;
 
-use enigo::{Direction, Enigo, Key, Keyboard};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{
-    AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
-};
+use tauri::{AppHandle, Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_clipboard_manager::ClipboardExt;
-use tauri_plugin_global_shortcut::{
-    Code, GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState,
-};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
 use crate::applications::{self, Application};
 use crate::logs;
+use crate::natif::{self, Motif, Reponse, Requete};
+use crate::strategies::Strategies;
+use bulle::{bulle_seulement, echap, terminer, HAUTEUR_BULLE, LARGEUR_BULLE};
+use capture::{capturer, Capture, Source};
+
+mod bulle; // Fenêtre de la bulle (#161).
+mod capture; // Copie de la sélection et presse-papiers (#160).
+mod wayland; // Capture sous Wayland (#187).
 
 pub const FICHIER: &str = "integration.json";
 /// Argument du lancement avec la session : la fenêtre reste cachée.
 pub const ARG_ARRIERE_PLAN: &str = "--arriere-plan";
+/// Argument qui lance la capture, relayé à l'instance ouverte (#187).
+pub const ARG_CORRIGER: &str = "--corriger";
 const ICONE: &str = "grammaria";
-const BULLE: &str = "bulle";
-const LARGEUR_BULLE: f64 = 440.0;
-/// Hauteur de départ et bornes ; la bulle s'ajuste ensuite à son contenu (#175).
-const HAUTEUR_BULLE: (f64, f64, f64) = (160.0, 96.0, 560.0);
-/// Échap ferme la bulle même quand le gestionnaire de fenêtres lui refuse le focus (#174).
-fn echap() -> Shortcut {
-    Shortcut::new(None, Code::Escape)
-}
 
 /// Réglages d'intégration, tous coupés par défaut.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,30 +55,58 @@ pub struct Reglages {
     pub demarrage_session: bool,
     /// Applications où le raccourci répond (identifiants de `applications.rs`).
     pub applications: Vec<String>,
-    /// Raccourci global (ex. « Ctrl+Shift+Space ») ; None : coupé.
+    /// Raccourci global (ex. « Ctrl+Shift+Space », « Alt+Command+G » sur Mac) ; None : coupé.
     pub raccourci: Option<String>,
 }
 
-/// Ce que le raccourci a trouvé, lu par la bulle.
+/// Ce que le raccourci a trouvé, lu par la bulle. `Permission` : macOS sans la
+/// permission Accessibilité (le système vient de la demander). `presse_papiers` :
+/// Remplacer laisse le texte corrigé copié, à coller avec Ctrl+V (Wayland, #187).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "etat", rename_all = "camelCase")]
 pub enum Selection {
-    Texte { texte: String },
+    #[serde(rename_all = "camelCase")]
+    Texte {
+        texte: String,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        presse_papiers: bool,
+    },
     Vide,
-    Refusee { application: String },
-}
-
-struct Capture {
-    selection: Selection,
-    /// Presse-papiers d'avant la copie, rendu à la fin (texte seulement).
-    origine: Option<String>,
+    Refusee {
+        application: String,
+    },
+    Permission,
+    Erreur {
+        message: String,
+    },
 }
 
 /// Vrai sous Wayland : ni raccourci global ni copier-coller simulé.
 pub fn wayland() -> bool {
-    cfg!(target_os = "linux")
-        && (std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t == "wayland")
-            || std::env::var_os("WAYLAND_DISPLAY").is_some())
+    wayland::Session::lire() != wayland::Session::Native
+}
+
+/// `grammaria --corriger` relayé par single-instance (#187) : vrai s'il est traité.
+pub fn relayer(app: &AppHandle, args: &[String]) -> bool {
+    let corriger = args.iter().any(|a| a == ARG_CORRIGER);
+    if corriger {
+        let app = app.clone();
+        std::thread::spawn(move || capturer(&app));
+    }
+    corriger
+}
+
+/// Lancée par `--corriger` : capture avant d'ouvrir la fenêtre principale (qui
+/// prendrait le focus), puis bulle une fois l'application prête.
+pub fn corriger_au_demarrage(app: &AppHandle) {
+    if std::env::args().any(|a| a == ARG_CORRIGER) {
+        let capture = capture::lire(app);
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            capture::ouvrir(&app, capture, None);
+        });
+    }
 }
 
 pub struct Integration {
@@ -93,12 +117,14 @@ pub struct Integration {
 
 impl Integration {
     /// Un fichier absent ou illisible donne les valeurs par défaut (tout coupé).
-    pub fn new(dossier: &Path) -> Self {
+    /// Les réglages imposés par l'organisation (#101) s'appliquent par-dessus.
+    pub fn new(dossier: &Path, strategies: &Strategies) -> Self {
         let chemin = dossier.join(FICHIER);
-        let reglages = fs::read_to_string(&chemin)
+        let mut reglages = fs::read_to_string(&chemin)
             .ok()
             .and_then(|texte| serde_json::from_str(&texte).ok())
             .unwrap_or_default();
+        strategies.imposer_integration(&mut reglages);
         Self {
             chemin,
             reglages: Mutex::new(reglages),
@@ -146,10 +172,13 @@ pub fn plugin_raccourci() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-/// Vrai si Grammaria a été lancée avec la session : la fenêtre reste cachée.
+/// Vrai si Grammaria a été lancée avec la session, ou par `--corriger` (#187 :
+/// seule la bulle s'ouvre ; relancer Grammaria montre la fenêtre).
 pub fn lance_en_arriere_plan(app: &AppHandle) -> bool {
-    std::env::args().any(|a| a == ARG_ARRIERE_PLAN)
-        && app.state::<Integration>().reglages().arriere_plan
+    let args: Vec<String> = std::env::args().collect();
+    args.iter().any(|a| a == ARG_CORRIGER)
+        || args.iter().any(|a| a == ARG_ARRIERE_PLAN)
+            && app.state::<Integration>().reglages().arriere_plan
 }
 
 /// Fermer la fenêtre principale la cache quand l'arrière-plan est actif.
@@ -221,168 +250,6 @@ fn lire_raccourci(texte: &str) -> Result<Shortcut, String> {
         .map_err(|_| format!("Raccourci « {texte} » invalide (ex. Ctrl+Shift+Space)."))
 }
 
-/// Raccourci pressé : copie la sélection si l'application est autorisée, puis ouvre la bulle.
-fn capturer(app: &AppHandle) {
-    let etat = app.state::<Integration>();
-    let autorisees = etat.reglages().applications;
-    let capture = match applications::premier_plan() {
-        Some(id) if applications::autorisee(&id, &autorisees) => copier_selection(app),
-        id => Capture {
-            selection: Selection::Refusee {
-                application: id.map(|id| applications::nom(&id)).unwrap_or_default(),
-            },
-            origine: None,
-        },
-    };
-    *etat.capture.lock().unwrap_or_else(|e| e.into_inner()) = Some(capture);
-    if let Err(erreur) = ouvrir_bulle(app) {
-        logs::ecrire(
-            logs::Niveau::Erreur,
-            "intégration",
-            &format!("Bulle : {erreur}"),
-        );
-    }
-}
-
-/// Ctrl+C simulé, puis lecture du presse-papiers (vidé avant, pour savoir si la copie a eu lieu).
-fn copier_selection(app: &AppHandle) -> Capture {
-    let presse_papiers = app.clipboard();
-    let origine = presse_papiers.read_text().ok();
-    let _ = presse_papiers.clear();
-    if let Err(erreur) = combinaison('c') {
-        logs::ecrire(
-            logs::Niveau::Erreur,
-            "intégration",
-            &format!("Copie : {erreur}"),
-        );
-    }
-    for _ in 0..15 {
-        sleep(Duration::from_millis(30));
-        if let Ok(copie) = presse_papiers.read_text() {
-            if !copie.trim().is_empty() {
-                return Capture {
-                    selection: Selection::Texte { texte: copie },
-                    origine,
-                };
-            }
-        }
-    }
-    rendre_presse_papiers(app, origine);
-    Capture {
-        selection: Selection::Vide,
-        origine: None,
-    }
-}
-
-/// Ctrl + `lettre`, après avoir relâché les modificateurs restés enfoncés.
-fn combinaison(lettre: char) -> Result<(), String> {
-    let mut clavier = Enigo::new(&enigo::Settings::default()).map_err(|e| e.to_string())?;
-    for touche in [Key::Shift, Key::Alt, Key::Meta] {
-        let _ = clavier.key(touche, Direction::Release);
-    }
-    clavier
-        .key(Key::Control, Direction::Press)
-        .map_err(|e| e.to_string())?;
-    let frappe = clavier.key(Key::Unicode(lettre), Direction::Click);
-    clavier
-        .key(Key::Control, Direction::Release)
-        .map_err(|e| e.to_string())?;
-    frappe.map_err(|e| e.to_string())
-}
-
-fn rendre_presse_papiers(app: &AppHandle, origine: Option<String>) {
-    let presse_papiers = app.clipboard();
-    let _ = match origine {
-        Some(texte) => presse_papiers.write_text(texte),
-        None => presse_papiers.clear(),
-    };
-}
-
-/// Bulle sans bordure près du curseur (#161), recréée à chaque raccourci.
-fn ouvrir_bulle(app: &AppHandle) -> tauri::Result<()> {
-    if let Some(ancienne) = app.get_webview_window(BULLE) {
-        ancienne.destroy()?;
-    }
-    // Placée pour tenir à l'écran à sa hauteur maximale : l'ajuster ne la déplace pas.
-    let (largeur, (hauteur, _, hauteur_max)) = (LARGEUR_BULLE, HAUTEUR_BULLE);
-    let mut position = (100.0, 100.0);
-    if let Ok(curseur) = app.cursor_position() {
-        if let Ok(Some(ecran)) = app.monitor_from_point(curseur.x, curseur.y) {
-            let echelle = ecran.scale_factor();
-            let (ox, oy) = (f64::from(ecran.position().x), f64::from(ecran.position().y));
-            let largeur_ecran = f64::from(ecran.size().width) / echelle;
-            let hauteur_ecran = f64::from(ecran.size().height) / echelle;
-            let (cx, cy) = ((curseur.x - ox) / echelle, (curseur.y - oy) / echelle);
-            position = (
-                ox / echelle + (cx + 12.0).min(largeur_ecran - largeur).max(0.0),
-                oy / echelle + (cy + 12.0).min(hauteur_ecran - hauteur_max).max(0.0),
-            );
-        }
-    }
-    let page = WebviewUrl::App("index.html?vue=bulle".into());
-    let bulle = crate::proteger(WebviewWindowBuilder::new(app, BULLE, page))
-        .title("Grammaria")
-        .decorations(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .resizable(false)
-        .inner_size(largeur, hauteur)
-        .position(position.0, position.1)
-        .focused(true)
-        .build()?;
-    // Le gestionnaire de fenêtres peut ignorer `focused` : on redemande, et Échap
-    // est pris au niveau du système le temps de la bulle.
-    std::thread::spawn(move || {
-        for _ in 0..3 {
-            sleep(Duration::from_millis(80));
-            if bulle.is_focused().unwrap_or(true) || bulle.set_focus().is_err() {
-                break;
-            }
-        }
-    });
-    let _ = app.global_shortcut().register(echap());
-    Ok(())
-}
-
-fn bulle_seulement(fenetre: &WebviewWindow) -> Result<(), String> {
-    (fenetre.label() == BULLE)
-        .then_some(())
-        .ok_or_else(|| "Réservé à la bulle.".into())
-}
-
-/// Ferme la bulle, puis rend le presse-papiers d'origine (après `texte` recollé s'il y en a un).
-fn terminer(app: &AppHandle, texte: Option<String>) {
-    let origine = app
-        .state::<Integration>()
-        .capture
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take()
-        .and_then(|c| c.origine);
-    if let Some(bulle) = app.get_webview_window(BULLE) {
-        let _ = bulle.destroy();
-    }
-    let _ = app.global_shortcut().unregister(echap());
-    let app = app.clone();
-    std::thread::spawn(move || {
-        if let Some(texte) = texte {
-            // Le temps que l'application d'origine reprenne le focus.
-            sleep(Duration::from_millis(200));
-            if app.clipboard().write_text(texte).is_ok() {
-                if let Err(erreur) = combinaison('v') {
-                    logs::ecrire(
-                        logs::Niveau::Erreur,
-                        "intégration",
-                        &format!("Collage : {erreur}"),
-                    );
-                }
-                sleep(Duration::from_millis(300));
-            }
-        }
-        rendre_presse_papiers(&app, origine);
-    });
-}
-
 fn creer_icone(app: &AppHandle) -> tauri::Result<()> {
     let ouvrir = MenuItem::with_id(app, "ouvrir", "Ouvrir Grammaria", true, None::<&str>)?;
     let quitter = MenuItem::with_id(app, "quitter", "Quitter", true, None::<&str>)?;
@@ -401,6 +268,32 @@ fn creer_icone(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Demande d'une extension (#163) : bulle près du champ si l'application est
+/// autorisée ; `annule` si elle est fermée sans texte accepté.
+pub fn depuis_extension(app: &AppHandle, requete: Requete) -> Reponse {
+    let Requete::Corriger {
+        texte,
+        rect,
+        application,
+    } = requete;
+    let autorisees = app.state::<Integration>().reglages().applications;
+    if let Err(refus) = natif::verifier(&application, &autorisees) {
+        return refus;
+    } else if texte.trim().is_empty() {
+        return Reponse::refus(Motif::Vide);
+    }
+    let (canal, reception) = std::sync::mpsc::channel();
+    let selection = Selection::Texte {
+        texte,
+        presse_papiers: false,
+    };
+    let source = Source::Extension(canal);
+    let point = rect.map(|r| (r.x, r.y + r.hauteur));
+    capture::ouvrir(app, Capture { selection, source }, point);
+    let accepte = reception.recv().ok().flatten();
+    accepte.map_or(Reponse::Annule, |texte| Reponse::Remplacer { texte })
+}
+
 /// Réglages d'intégration, pour la rubrique Applications des Paramètres.
 #[tauri::command]
 pub fn integration_reglages(etat: State<'_, Integration>) -> Reglages {
@@ -412,11 +305,14 @@ pub fn integration_reglages(etat: State<'_, Integration>) -> Reglages {
 pub fn integration_enregistrer(
     app: AppHandle,
     etat: State<'_, Integration>,
-    reglages: Reglages,
+    strategies: State<'_, Strategies>,
+    mut reglages: Reglages,
 ) -> Result<Reglages, String> {
     if let Some(texte) = &reglages.raccourci {
         lire_raccourci(texte)?;
     }
+    strategies.ajout_application_autorise(&etat.reglages().applications, &reglages.applications)?;
+    strategies.imposer_integration(&mut reglages);
     etat.enregistrer(&reglages)
         .inspect_err(|erreur| logs::echec_commande("integration_enregistrer", erreur))?;
     appliquer(&app, &reglages)?;
@@ -471,10 +367,22 @@ pub fn integration_ajuster(fenetre: WebviewWindow, hauteur: f64) -> Result<(), S
         .map_err(|e| e.to_string())
 }
 
-/// Vrai sous Wayland : la rubrique Applications l'explique.
+/// Sous Wayland (#187), ce que la rubrique Applications explique ; None ailleurs.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Wayland {
+    hyprland: bool,
+    /// Commande à lier à un raccourci du bureau.
+    commande: String,
+}
+
 #[tauri::command]
-pub fn integration_wayland() -> bool {
-    wayland()
+pub fn integration_wayland() -> Option<Wayland> {
+    let session = wayland::Session::lire();
+    let appimage = std::env::var("APPIMAGE").ok();
+    (session != wayland::Session::Native).then(|| Wayland {
+        hyprland: session == wayland::Session::Hyprland,
+        commande: wayland::commande_corriger(appimage.as_deref()),
+    })
 }
 
 /// Applications installées, suggérées d'abord.
@@ -493,6 +401,7 @@ mod tests {
     fn raccourcis_valides_et_invalides() {
         assert!(lire_raccourci("Ctrl+Shift+Space").is_ok());
         assert!(lire_raccourci("CommandOrControl+Alt+G").is_ok());
+        assert!(lire_raccourci("Alt+Command+G").is_ok());
         assert!(lire_raccourci("Ctrl+Truc").is_err());
         assert!(lire_raccourci("").is_err());
     }
@@ -501,16 +410,33 @@ mod tests {
     fn la_selection_se_lit_en_json_sans_journal() {
         let texte = serde_json::to_string(&Selection::Texte {
             texte: "Ils on fini.".into(),
+            presse_papiers: false,
         })
         .unwrap();
         assert_eq!(texte, r#"{"etat":"texte","texte":"Ils on fini."}"#);
+        let copie = serde_json::to_string(&Selection::Texte {
+            texte: "a".into(),
+            presse_papiers: true,
+        })
+        .unwrap();
+        assert_eq!(
+            copie,
+            r#"{"etat":"texte","texte":"a","pressePapiers":true}"#
+        );
         let refus = serde_json::to_string(&Selection::Refusee {
             application: "gedit".into(),
         })
         .unwrap();
         assert_eq!(refus, r#"{"etat":"refusee","application":"gedit"}"#);
         // Aucun appel au journal technique ne reçoit la sélection.
-        let source = include_str!("integration.rs");
+        let source = [
+            include_str!("mod.rs"),
+            include_str!("capture.rs"),
+            include_str!("bulle.rs"),
+            include_str!("wayland.rs"),
+            include_str!("../natif.rs"),
+        ]
+        .concat();
         for ligne in source.lines().filter(|l| l.contains("logs::ecrire")) {
             assert!(!ligne.contains("texte"), "{ligne}");
         }
@@ -520,12 +446,12 @@ mod tests {
     fn tout_est_coupe_par_defaut_et_un_fichier_abime_est_ignore() {
         let dossier = tempfile::tempdir().unwrap();
         assert_eq!(
-            Integration::new(dossier.path()).reglages(),
+            Integration::new(dossier.path(), &Strategies::default()).reglages(),
             Reglages::default()
         );
         fs::write(dossier.path().join(FICHIER), "{ abîmé").unwrap();
         assert_eq!(
-            Integration::new(dossier.path()).reglages(),
+            Integration::new(dossier.path(), &Strategies::default()).reglages(),
             Reglages::default()
         );
     }
@@ -539,10 +465,13 @@ mod tests {
             applications: vec!["firefox".into()],
             raccourci: Some("Ctrl+Shift+Space".into()),
         };
-        Integration::new(dossier.path())
+        Integration::new(dossier.path(), &Strategies::default())
             .enregistrer(&reglages)
             .unwrap();
-        assert_eq!(Integration::new(dossier.path()).reglages(), reglages);
+        assert_eq!(
+            Integration::new(dossier.path(), &Strategies::default()).reglages(),
+            reglages
+        );
         let texte = fs::read_to_string(dossier.path().join(FICHIER)).unwrap();
         assert!(texte.contains("\"arrierePlan\": true"), "{texte}");
     }

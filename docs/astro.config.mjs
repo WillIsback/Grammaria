@@ -41,12 +41,14 @@ export default defineConfig({
           items: [
             { label: "Application de bureau", link: "/docs/demarrer/application-bureau/" },
             { label: "Installer un serveur", link: "/docs/demarrer/installation/" },
+            { label: "Déploiement pour les DSI", link: "/docs/demarrer/deploiement-dsi/" },
           ],
         },
         {
           label: "Utiliser",
           items: [
             { label: "Corriger un texte", link: "/docs/utiliser/corriger/" },
+            { label: "Corriger dans vos applications", link: "/docs/utiliser/corriger-partout/" },
             { label: "Corrections et fiches de règles", link: "/docs/utiliser/corrections/" },
             { label: "Note et journal des fautes", link: "/docs/utiliser/note-et-journal/" },
             { label: "Progression", link: "/docs/utiliser/progression/" },

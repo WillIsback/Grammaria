@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fragment WiX du .msi de Grammaria (#100), ajouté au template par défaut de Tauri
+  par bundle.windows.wix.fragmentPaths et componentGroupRefs (src-tauri/tauri.conf.json).
+
+  Portée par machine : le template par défaut de Tauri 2 déclare déjà
+  InstallScope="perMachine" (donc ALLUSERS=1), installe dans ProgramFiles64Folder
+  et porte un MajorUpgrade ; aucun template personnalisé n'est nécessaire.
+  L'UpgradeCode est épinglé dans tauri.conf.json (valeur que Tauri calcule depuis
+  productName) pour que les .msi suivants remplacent toujours la version installée.
+
+  Ce fragment ajoute, en HKLM (vue 64 bits) et retiré à la désinstallation :
+  - les stratégies posées par les propriétés publiques (lues par #101) :
+    AUTOSTART=0|1 -> Software\Policies\Grammaria\DemarrageSession (DWORD),
+    NOUPDATE=1    -> Software\Policies\Grammaria\MisesAJour = 0 (DWORD) ;
+  - l'hôte de messagerie native fr.willisback.grammaria (#163) pour Firefox,
+    Chrome et Edge, manifestes posés dans [INSTALLDIR]natif\.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- Secure : transmises à l'exécution par machine (msiexec /i … AUTOSTART=1 NOUPDATE=1). -->
+    <Property Id="AUTOSTART" Secure="yes" />
+    <Property Id="NOUPDATE" Secure="yes" />
+
+    <!-- #181 : le template reprend InstallDir dans HKCU, laissé par une installation
+         NSIS par utilisateur. Un dossier sous LocalAppData est donc ramené dans
+         Program Files : le .msi reste toujours par machine. -->
+    <SetProperty Id="INSTALLDIR" Value="[ProgramFiles64Folder]Grammaria\" After="AppSearch"
+                 Sequence="first">INSTALLDIR ~&lt;&lt; LocalAppDataFolder</SetProperty>
+
+    <DirectoryRef Id="INSTALLDIR">
+      <Directory Id="DossierNatif" Name="natif">
+        <!-- Clé Mozilla : Thunderbird la lit aussi (#164, ID dans allowed_extensions). -->
+        <Component Id="HoteNatifFirefox" Guid="*">
+          <File Id="ManifesteFirefox" KeyPath="yes"
+                Source="$(sys.SOURCEFILEDIR)natif\grammaria-firefox.json" />
+          <RegistryValue Root="HKLM" Key="SOFTWARE\Mozilla\NativeMessagingHosts\fr.willisback.grammaria"
+                         Type="string" Value="[#ManifesteFirefox]" />
+        </Component>
+        <!-- allowed_origins de natif\grammaria-chromium.json : ID d'extension provisoire, ID fourni par #163. -->
+        <Component Id="HoteNatifChromium" Guid="*">
+          <File Id="ManifesteChromium" KeyPath="yes"
+                Source="$(sys.SOURCEFILEDIR)natif\grammaria-chromium.json" />
+          <RegistryValue Root="HKLM" Key="SOFTWARE\Google\Chrome\NativeMessagingHosts\fr.willisback.grammaria"
+                         Type="string" Value="[#ManifesteChromium]" />
+          <RegistryValue Root="HKLM" Key="SOFTWARE\Microsoft\Edge\NativeMessagingHosts\fr.willisback.grammaria"
+                         Type="string" Value="[#ManifesteChromium]" />
+        </Component>
+      </Directory>
+
+      <!-- Écrite seulement si AUTOSTART est passé (0 ou 1) ; toute autre valeur est ignorée. -->
+      <Component Id="StrategieDemarrageSession" Guid="*">
+        <Condition><![CDATA[AUTOSTART="0" OR AUTOSTART="1"]]></Condition>
+        <RegistryValue Root="HKLM" Key="Software\Policies\Grammaria" Name="DemarrageSession"
+                       Type="integer" Value="[AUTOSTART]" KeyPath="yes" />
+      </Component>
+      <Component Id="StrategieMisesAJour" Guid="*">
+        <Condition><![CDATA[NOUPDATE="1"]]></Condition>
+        <RegistryValue Root="HKLM" Key="Software\Policies\Grammaria" Name="MisesAJour"
+                       Type="integer" Value="0" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <ComponentGroup Id="GrammariaDSI">
+      <ComponentRef Id="HoteNatifFirefox" />
+      <ComponentRef Id="HoteNatifChromium" />
+      <ComponentRef Id="StrategieDemarrageSession" />
+      <ComponentRef Id="StrategieMisesAJour" />
+    </ComponentGroup>
+  </Fragment>
+</Wix>

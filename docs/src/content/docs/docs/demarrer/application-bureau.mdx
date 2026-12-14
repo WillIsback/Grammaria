@@ -1,6 +1,6 @@
 ---
 title: "Application de bureau"
-description: "Installer Grammaria sur Windows ou Linux, sans serveur à configurer."
+description: "Installer Grammaria sur Windows, Linux ou macOS, sans serveur à configurer."
 ---
 
 L'application de bureau contient tout Grammaria : l'interface, le [moteur de grammaire](/docs/decouvrir/moteur/) et le journal des fautes. Il n'y a ni Docker ni serveur à installer, et l'application n'ouvre aucun port sur votre ordinateur. Il vous faut seulement un **modèle de langage**, sur votre ordinateur (par exemple [Ollama](https://ollama.com)) ou chez un fournisseur dont l'API est compatible OpenAI.
@@ -17,10 +17,31 @@ Tous les fichiers d'une version sont aussi sur la page [Releases](https://github
 | Windows (parc géré) | `Grammaria_x.y.z_x64_fr-FR.msi` | Installateur MSI, déployable par les outils d'administration. |
 | Ubuntu, Debian | `Grammaria_x.y.z_amd64.deb` | Double-cliquez, ou `sudo apt install ./Grammaria_x.y.z_amd64.deb`. |
 | Autres distributions | `Grammaria_x.y.z_amd64.AppImage` | Rendez le fichier exécutable, puis lancez-le. |
+| macOS (expérimental) | `Grammaria_x.y.z_universal_experimental.dmg` | Voir [macOS](#macos) : l'application n'est pas signée par Apple. |
 
 Les paquets sont légers : environ 9 Mo pour le paquet `.deb`, environ 7 Mo pour l'installeur Windows. L'AppImage reste plus volumineuse, car elle contient le moteur web de Linux.
 
-Les paquets Windows sont signés : Windows affiche l'éditeur au lieu d'un avertissement « éditeur inconnu ». Les sommes de contrôle SHA-256 sont publiées avec chaque version (`SHA256SUMS-windows`, `SHA256SUMS-linux`).
+Les paquets Windows sont signés : Windows affiche l'éditeur au lieu d'un avertissement « éditeur inconnu ». Les sommes de contrôle SHA-256 sont publiées avec chaque version (`SHA256SUMS-windows`, `SHA256SUMS-linux`, `SHA256SUMS-macos`).
+
+## macOS
+
+:::caution[Installeur expérimental]
+L'installeur macOS n'a pas été testé sur un vrai Mac avant sa publication. Vos retours sont bienvenus, sur la page [Issues](https://github.com/WillIsback/Grammaria/issues) du dépôt.
+:::
+
+Le fichier `.dmg` contient une application universelle, pour les Mac Apple Silicon comme pour les Mac Intel.
+
+1. Téléchargez `Grammaria_x.y.z_universal_experimental.dmg` et `SHA256SUMS-macos` dans le même dossier. Dans le Terminal, placez-vous dans ce dossier (`cd ~/Downloads`), puis lancez `shasum -a 256 -c SHA256SUMS-macos --ignore-missing` : la ligne du `.dmg` doit finir par `OK`. Avec l'outil `gh`, `gh attestation verify Grammaria_x.y.z_universal_experimental.dmg -R WillIsback/Grammaria` prouve en plus que le fichier a été construit par le dépôt.
+2. Ouvrez le `.dmg`, puis glissez **Grammaria** dans le dossier **Applications**.
+3. À la première ouverture, macOS bloque l'application, car elle ne vient pas d'un développeur identifié par Apple. Sur macOS 15 (Sequoia) et suivants, ouvrez **Réglages Système › Confidentialité et sécurité**, faites défiler jusqu'à **Sécurité**, cliquez sur **Ouvrir quand même**, puis saisissez le mot de passe de votre session. Ce bouton reste disponible environ une heure après la tentative d'ouverture (voir l'[aide d'Apple](https://support.apple.com/fr-fr/guide/mac-help/mh40616/mac)). Sur macOS 14 et avant, un clic droit sur l'application puis **Ouvrir** suffit. Les ouvertures suivantes se font normalement.
+
+**[Corriger dans vos applications](/docs/utiliser/corriger-partout/)** : le raccourci est `⌥⌘G` par défaut, modifiable. Il demande la permission Accessibilité : dans **Réglages Système › Confidentialité et sécurité › Accessibilité**, activez **Grammaria**. Sans cette permission, le raccourci affiche un message au lieu de corriger. La liste des applications autorisées reprend celles de `/Applications` et de `~/Applications`.
+
+**Limites** :
+
+- L'application n'est ni signée par un certificat Apple ni notarisée : il faudrait un compte développeur Apple payant. Cette version expérimentale sert d'abord à trouver des testeurs sur Mac.
+- La mise à jour intégrée est active mais expérimentale. Si elle échoue, téléchargez le nouveau `.dmg` et remplacez l'application dans **Applications**.
+- La clé API est rangée dans le trousseau « session » (*login*) de macOS, application **Trousseaux d'accès**.
 
 ## Premier lancement
 
@@ -37,17 +58,7 @@ Vos textes ne sont envoyés qu'au modèle que vous avez choisi. L'analyse gramma
 
 ## Corriger dans vos applications
 
-Depuis la version 0.10, Grammaria corrige aussi le texte que vous écrivez ailleurs : formulaire web, courriel, bloc-notes. Tout est coupé par défaut, dans **Paramètres → Applications** :
-
-1. **Rester en arrière-plan** : fermer la fenêtre garde Grammaria dans la zone de notification (clic droit sur l'icône : **Ouvrir Grammaria**, **Quitter**). **Démarrer avec la session** la lance en arrière-plan à l'ouverture de la session.
-2. **Corriger la sélection par un raccourci** : `Ctrl+Shift+Space` par défaut, modifiable (ex. `Ctrl+Alt+G`).
-3. **Applications autorisées** : cochez celles où le raccourci doit répondre. Ailleurs, il ne fait rien d'autre que vous le dire.
-
-Ensuite, dans une application autorisée, sélectionnez du texte puis le raccourci. Une bulle s'ouvre près du curseur avec le texte corrigé, l'astuce ou le choix à deux formes : **Remplacer** recolle le texte corrigé à la place de la sélection, **Ignorer** (ou Échap) ferme sans rien changer. Votre presse-papiers est rendu tel qu'il était (texte seulement : une image copiée avant le raccourci est perdue).
-
-Le texte passe par le presse-papiers et le modèle de langage que vous avez choisi, comme dans la fenêtre principale ; il n'est jamais écrit dans le journal ni dans le journal technique. Un champ de mot de passe ne se copie pas : il n'est jamais corrigé.
-
-**Linux sous Wayland** : le système ne laisse pas une application lire la sélection d'une autre ni simuler le copier-coller. Le raccourci y est indisponible et la rubrique le dit ; ouvrez une session X11 pour l'utiliser.
+Depuis la version 0.10, Grammaria corrige aussi le texte que vous écrivez ailleurs : formulaire web, courriel, bloc-notes. Tout est coupé par défaut, dans **Paramètres → Applications** : arrière-plan dans la zone de notification, raccourci global (`Ctrl+Shift+Space` par défaut), applications autorisées. Depuis la 0.11, des extensions pour Firefox, Chrome, Edge, Brave et Thunderbird s'y ajoutent. Voir [Corriger dans vos applications](/docs/utiliser/corriger-partout/).
 
 ## Mises à jour
 
@@ -66,6 +77,7 @@ Vous pouvez aussi lancer la recherche vous-même : bouton ⚙️ de l'en-tête, 
 | Linux, AppImage | Automatique, sur votre accord. Le fichier AppImage est remplacé : il doit se trouver dans un dossier où vous pouvez écrire. |
 | Linux, `.deb` | Grammaria vous prévient et ouvre la page de téléchargement : installez le nouveau `.deb` par-dessus l'ancien. |
 | Windows, MSI (parc géré) | Grammaria vous prévient ; la nouvelle version est déployée par votre administrateur. |
+| macOS, `.dmg` | Automatique, sur votre accord (expérimental) : si elle échoue, retéléchargez le `.dmg`. |
 
 Seules les versions stables sont proposées, jamais les versions d'essai. Si la rubrique indique que les mises à jour automatiques ne sont pas encore actives, téléchargez la nouvelle version dans la page [Releases](https://github.com/WillIsback/Grammaria/releases) et installez-la par-dessus l'ancienne.
 
@@ -110,7 +122,7 @@ Il note le démarrage et la fermeture de l'application, les erreurs (par exemple
 
 ## Configuration requise
 
-- Windows 10 ou 11 (64 bits), ou une distribution Linux récente (64 bits) avec WebKitGTK 4.1.
+- Windows 10 ou 11 (64 bits), une distribution Linux récente (64 bits) avec WebKitGTK 4.1, ou macOS sur Apple Silicon ou Intel (expérimental).
 - Environ 0,63 Go de mémoire vive pour l'application (mesuré sous Linux après dix corrections ; environ 1,1 Go en version 0.3), en plus du modèle s'il tourne sur la même machine.
 
 ## Code source

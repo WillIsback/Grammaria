@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "Grammaria",
+  "description": "Corrige le champ où vous écrivez avec Grammaria, installée sur cet ordinateur.",
+  "permissions": ["activeTab", "contextMenus", "nativeMessaging", "scripting"],
+  "commands": {
+    "corriger": {
+      "suggested_key": {
+        "default": "Alt+Shift+G"
+      },
+      "description": "Corriger le champ avec Grammaria"
+    }
+  },
+  "icons": {
+    "128": "icone.png"
+  },
+  "firefox": {
+    "background": {
+      "scripts": ["background.js"]
+    },
+    "browser_specific_settings": {
+      "gecko": {
+        "id": "grammaria@willisback.fr",
+        "strict_min_version": "140.0",
+        "data_collection_permissions": {
+          "required": ["none"]
+        }
+      }
+    }
+  },
+  "chromium": {
+    "background": {
+      "service_worker": "background.js"
+    },
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6RbP6QY2q3KLXUAKuoARZjv8SsfKcZ2TPx6F+GgLYODGABgK3fFRHRRPquzIS/iI0pYFnXbT3BdpO7e9nzQ35lfoQtS9ENBWeCOvo3jvgHvAjZA2z7/+msq1QI9hCpI/b8c1piKtX/ep6at8FisEAuZpq36q6T15E6+oOeW7Zv4chVZbbjnc/oM5MBOToc7UAUG3A7VImsCB1MbqInCOqbDNSe0Q54J2juXieqNjvz4ZT2O0PdLJDbKrZqsxsJDUVLc0ZJ7zTunXv9v33rt5ulpqdUY72twTJBrr3XzhfKWipoQecq5VJMGpJbGSo0cM2hC59u/i9FUaDPqc6VhrJQIDAQAB"
+  }
+}

@@ -13,11 +13,20 @@ export interface ReglagesIntegration {
   raccourci: string | null;
 }
 
-/** Ce que le raccourci a trouvé, lu par la bulle. */
+/** Ce que le raccourci a trouvé, lu par la bulle. `pressePapiers` : Remplacer
+ * laisse le texte corrigé copié, à coller avec Ctrl+V (Wayland, #187). */
 export type Selection =
-  | { etat: "texte"; texte: string }
+  | { etat: "texte"; texte: string; pressePapiers?: boolean }
   | { etat: "vide" }
-  | { etat: "refusee"; application: string };
+  | { etat: "refusee"; application: string }
+  | { etat: "permission" }
+  | { etat: "erreur"; message: string };
+
+/** Session Wayland (#187) : commande à lier à un raccourci du bureau. */
+export interface Wayland {
+  hyprland: boolean;
+  commande: string;
+}
 
 /** Application installée, détectée par Rust. */
 export interface Application {
@@ -40,8 +49,8 @@ export const enregistrerReglagesIntegration = (reglages: ReglagesIntegration) =>
 
 export const detecterApplications = () => invoke<Application[]>("integration_applications");
 
-/** Vrai sous Wayland : le raccourci global n'y est pas disponible. */
-export const sousWayland = () => invoke<boolean>("integration_wayland");
+/** Sous Wayland, le parcours par `grammaria --corriger` ; null ailleurs. */
+export const sousWayland = () => invoke<Wayland | null>("integration_wayland");
 
 /** Bulle : la sélection capturée par le raccourci. */
 export const lireSelection = () => invoke<Selection | null>("integration_selection");

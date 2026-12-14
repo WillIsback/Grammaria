@@ -12,23 +12,30 @@ import {
   lireReglagesIntegration,
   type ReglagesIntegration,
   sousWayland,
+  type Wayland,
 } from "../services/integration";
 
-const RACCOURCI_PROPOSE = "Ctrl+Shift+Space";
+import { imposer, useStrategies } from "./Impose";
 import { CasesACocher } from "./ReglagesCorrection";
 import { sectionTitle } from "./Sidebar";
+
+/** ⌥⌘G sur Mac (#168). */
+const RACCOURCI_PROPOSE = navigator.userAgent.includes("Mac")
+  ? "Alt+Command+G"
+  : "Ctrl+Shift+Space";
 
 export function ReglagesApplications() {
   const [reglages, setReglages] = useState<ReglagesIntegration | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [applications, setApplications] = useState<Application[] | null>(null);
   const [filtre, setFiltre] = useState("");
-  const [wayland, setWayland] = useState(false);
+  const [wayland, setWayland] = useState<Wayland | null>(null);
   const [brouillon, setBrouillon] = useState(RACCOURCI_PROPOSE);
+  const strategies = useStrategies();
 
   useEffect(() => {
     sousWayland()
-      .then(setWayland)
+      .then((w) => setWayland(w || null))
       .catch(() => undefined);
     lireReglagesIntegration()
       .then((r) => {
@@ -56,28 +63,47 @@ export function ReglagesApplications() {
     <>
       <CasesACocher
         cases={[
-          {
-            key: "arrierePlan",
-            checked: reglages.arrierePlan,
-            titre: "Rester en arrière-plan",
-            aide: "Fermer la fenêtre garde Grammaria dans la zone de notification.",
-          },
-          {
-            key: "demarrageSession",
-            checked: reglages.arrierePlan && reglages.demarrageSession,
-            disabled: !reglages.arrierePlan,
-            titre: "Démarrer avec la session",
-            aide: "Grammaria se lance en arrière-plan à l'ouverture de la session.",
-          },
+          imposer(
+            {
+              key: "arrierePlan",
+              checked: reglages.arrierePlan,
+              titre: "Rester en arrière-plan",
+              aide: "Fermer la fenêtre garde Grammaria dans la zone de notification.",
+            },
+            strategies.demarrageSession || null,
+          ),
+          imposer(
+            {
+              key: "demarrageSession",
+              checked: reglages.arrierePlan && reglages.demarrageSession,
+              disabled: !reglages.arrierePlan,
+              titre: "Démarrer avec la session",
+              aide: "Grammaria se lance en arrière-plan à l'ouverture de la session.",
+            },
+            strategies.demarrageSession,
+          ),
         ]}
         onChange={(key, valeur) => changer({ [key]: valeur })}
       />
       <h3 className={sectionTitle + " mt-6"}>Raccourci global</h3>
       {wayland ? (
-        <p className="text-sm text-gray-600 dark:text-gray-400">
-          Sous Wayland, le raccourci global n'est pas disponible : le système ne laisse pas une
-          application lire la sélection d'une autre. Ouvrez une session X11 pour l'utiliser.
-        </p>
+        <div className="space-y-2 px-3 text-sm text-gray-600 dark:text-gray-400">
+          <p>
+            {wayland.hyprland
+              ? "Sous Hyprland, ajoutez cette ligne à hyprland.conf, surlignez du texte puis pressez Ctrl+Shift+Espace : la bulle le corrige, Remplacer le recolle."
+              : "Sous Wayland, liez cette commande à un raccourci personnalisé du bureau (Paramètres → Clavier), copiez du texte (Ctrl+C) puis pressez-le : Remplacer copie le texte corrigé, collez-le avec Ctrl+V."}
+          </p>
+          <code className="block select-all break-all rounded-xl bg-gray-100 dark:bg-gray-800 px-3 py-2 text-xs">
+            {wayland.hyprland
+              ? `bind = CTRL SHIFT, space, exec, ${wayland.commande}`
+              : wayland.commande}
+          </code>
+          <p className="text-xs">
+            {wayland.hyprland
+              ? "Requis : wl-clipboard ; wtype pour recoller (sinon collez avec Ctrl+V). Seules les applications cochées ci-dessous répondent."
+              : "Requis : wl-clipboard. La fenêtre active n'étant pas lisible, les applications autorisées ne s'appliquent pas : presser le raccourci vaut accord."}
+          </p>
+        </div>
       ) : (
         <>
           <CasesACocher
@@ -115,6 +141,12 @@ export function ReglagesApplications() {
       )}
 
       <h3 className={sectionTitle + " mt-6"}>Applications autorisées</h3>
+      {!wayland && reglages.raccourci === null && reglages.applications.length > 0 && (
+        <p role="status" className="mb-2 text-sm text-amber-700 dark:text-amber-400">
+          Activez le raccourci global ci-dessus : sélectionnez ensuite du texte dans une application
+          cochée, puis pressez le raccourci pour ouvrir la correction.
+        </p>
+      )}
       <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
         Le raccourci ne corrige que dans les applications cochées. Toutes sont coupées par défaut.
       </p>
@@ -135,12 +167,21 @@ export function ReglagesApplications() {
           <CasesACocher
             cases={applications
               .filter((a) => a.nom.toLowerCase().includes(filtre.trim().toLowerCase()))
-              .map((a) => ({
-                key: a.id,
-                checked: reglages.applications.includes(a.id),
-                titre: a.nom,
-                aide: a.suggeree ? "Suggérée" : undefined,
-              }))}
+              .map((a) =>
+                imposer(
+                  {
+                    key: a.id,
+                    checked: reglages.applications.includes(a.id),
+                    titre: a.nom,
+                    aide: a.suggeree ? "Suggérée" : undefined,
+                  },
+                  // Imposée par la liste ; verrouillée : figée telle quelle.
+                  strategies.applicationsAutorisees?.includes(a.id) ||
+                    (strategies.applicationsVerrouillees
+                      ? reglages.applications.includes(a.id)
+                      : null),
+                ),
+              )}
             onChange={(id, valeur) =>
               changer({
                 applications: valeur

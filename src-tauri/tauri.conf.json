@@ -51,7 +51,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "appimage", "nsis", "msi"],
+    "targets": ["deb", "appimage", "nsis", "msi", "app", "dmg"],
     "publisher": "Grammaria",
     "category": "Productivity",
     "shortDescription": "Correcteur de français qui suit vos fautes récurrentes",
@@ -75,13 +75,19 @@
         "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"]
       }
     },
+    "macOS": {
+      "signingIdentity": "-"
+    },
     "windows": {
       "nsis": {
         "languages": ["French", "English"],
         "installMode": "currentUser"
       },
       "wix": {
-        "language": "fr-FR"
+        "language": "fr-FR",
+        "upgradeCode": "52c952dd-0017-574a-97fd-8ceb8d6768f1",
+        "fragmentPaths": ["wix/grammaria.wxs"],
+        "componentGroupRefs": ["GrammariaDSI"]
       }
     }
   }

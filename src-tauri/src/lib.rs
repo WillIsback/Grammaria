@@ -27,15 +27,25 @@ mod export;
 mod integration;
 mod llm;
 mod logs;
+mod natif;
 mod store;
+mod strategies;
 mod trousseau;
 mod update;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Lancée par un navigateur comme hôte natif (#163) : relais seulement.
+    if natif::mode_hote(&std::env::args().collect::<Vec<_>>()) {
+        return natif::hote().unwrap_or_default();
+    }
     tauri::Builder::default()
-        // Un second lancement remet la fenêtre existante au premier plan.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        // Un second lancement remet la fenêtre existante au premier plan,
+        // sauf `--corriger` (#187), relayé à la capture.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if integration::relayer(app, &args) {
+                return;
+            }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.show();
@@ -85,6 +95,7 @@ pub fn run() {
             correcteur::correcteur_prechauffer,
             correcteur::correcteur_controler,
             export::export_beta_enregistrer,
+            strategies::strategies_lire,
             integration::integration_reglages,
             integration::integration_enregistrer,
             integration::integration_applications,
@@ -99,7 +110,6 @@ pub fn run() {
             autotest::autotest_textes_journal,
         ])
         .setup(|app| {
-            app.manage(update::UpdateState::new(app));
             let autotest = autotest::Autotest::depuis_env();
             // Mêmes fichiers que l'ancienne version : les données sont reprises
             // telles quelles. La base n'est ouverte qu'au premier appel de `db_*`.
@@ -117,6 +127,10 @@ pub fn run() {
             };
             logs::initialiser(&log_dir, &app.package_info().version.to_string());
             installer_journal_des_paniques();
+            // Réglages imposés (#101) : lus une fois, une fois le journal ouvert
+            // (valeurs ignorées notées, #184), avant tout ce qui en dépend.
+            app.manage(strategies::Strategies::lire());
+            app.manage(update::UpdateState::new(app));
             if autotest.is_some() {
                 logs::ecrire(logs::Niveau::Info, "application", "Mode autotest.");
             }
@@ -156,7 +170,10 @@ pub fn run() {
                 );
             }
             app.manage(store);
-            app.manage(integration::Integration::new(&data_dir));
+            app.manage(integration::Integration::new(
+                &data_dir,
+                &app.state::<strategies::Strategies>(),
+            ));
             app.manage(llm::Llm::new()?);
             // Correcteur grammatical : données dans les ressources de l'application,
             // chargées à la première demande de la page (préchauffage).
@@ -185,7 +202,11 @@ pub fn run() {
                     .initialization_script(autotest::SCRIPT_INITIALISATION)
                     // Stockage de la WebView (localStorage, cache) isolé lui aussi.
                     .data_directory(data_dir.join("webview"));
+            } else {
+                // Extensions de navigateur (#163) : jamais pendant l'autotest.
+                natif::demarrer(app.handle(), &data_dir);
             }
+            integration::corriger_au_demarrage(app.handle());
             if integration::lance_en_arriere_plan(app.handle()) {
                 fenetre = fenetre.visible(false);
             }
@@ -338,7 +359,7 @@ mod tests {
             .collect();
         declared.sort_unstable();
         assert_eq!(declared, commandes_enregistrees());
-        assert_eq!(declared.len(), 28);
+        assert_eq!(declared.len(), 29);
     }
 
     fn json(text: &str) -> Value {
@@ -374,7 +395,7 @@ mod tests {
             .collect();
         attendues.sort_unstable();
         assert_eq!(permissions, attendues);
-        assert_eq!(permissions.len(), 25);
+        assert_eq!(permissions.len(), 26);
     }
 
     /// Une seule capability, déclarée explicitement : un fichier ajouté au

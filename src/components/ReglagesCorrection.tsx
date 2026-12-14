@@ -5,6 +5,7 @@
 import { isDesktopApp } from "../services/appUpdate";
 import type { CorrectionSettings } from "../types";
 import { CHECK_PATH, Icon } from "./Icon";
+import { imposer, useStrategies } from "./Impose";
 
 interface Props {
   settings: CorrectionSettings;
@@ -30,9 +31,11 @@ export function CasesACocher<K extends string>({
   return (
     <div className="space-y-0.5">
       {cases.map(({ key, checked, titre, aide, disabled }) => (
+        // `relative` : la case `sr-only` reste dans sa ligne, sinon le focus au
+        // clic fait défiler tout le modal jusqu'à elle (#189).
         <label
           key={key}
-          className="flex items-start gap-2.5 px-3 py-2 rounded-xl cursor-pointer
+          className="relative flex items-start gap-2.5 px-3 py-2 rounded-xl cursor-pointer
             hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
         >
           <input
@@ -88,6 +91,7 @@ export function ReglagesCorrections(props: Props) {
 /** Options d'apprentissage ; règles témoins et turbo : bureau seulement. */
 export function ReglagesApprentissage(props: Props) {
   const { settings } = props;
+  const { beta } = useStrategies();
   const cases: Case[] = [
     {
       key: "revisionQuestion",
@@ -98,14 +102,17 @@ export function ReglagesApprentissage(props: Props) {
   ];
   if (isDesktopApp())
     cases.push(
-      {
-        key: "temoins",
-        checked: settings.temoins !== false,
-        titre: "Règles témoins (bêta)",
-        aide:
-          "Une notion sur deux, tirée au sort, attend trois semaines avant d'être travaillée : " +
-          "la bêta compare les deux groupes. Décochez hors bêta.",
-      },
+      imposer(
+        {
+          key: "temoins",
+          checked: settings.temoins !== false,
+          titre: "Règles témoins (bêta)",
+          aide:
+            "Une notion sur deux, tirée au sort, attend trois semaines avant d'être travaillée : " +
+            "la bêta compare les deux groupes. Décochez hors bêta.",
+        },
+        beta,
+      ),
       {
         key: "turbo",
         checked: settings.turbo === true,

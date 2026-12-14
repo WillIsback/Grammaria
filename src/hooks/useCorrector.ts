@@ -11,6 +11,7 @@ import { isDesktopApp } from "../services/appUpdate";
 import { correctText } from "../utils/llm";
 import { getCurrentModel } from "../utils/models";
 import { MAX_CONTENT_LENGTH, prepareInput } from "../utils/sanitize";
+import { useStrategies } from "../components/Impose";
 
 const SETTINGS_KEY = "grammaria:settings";
 
@@ -109,7 +110,12 @@ export function useCorrector() {
 
   // Mode turbo (#123) : le journal tourne dans la page sur le bureau seulement.
   useEffect(() => activerTurbo(settings.turbo && isDesktopApp() ? 1 : null), [settings.turbo]);
-  useEffect(() => activerTemoins(settings.temoins !== false && isDesktopApp()), [settings.temoins]);
+  // Bêta imposée par l'organisation (#101) : elle l'emporte sur la case.
+  const { beta } = useStrategies();
+  useEffect(
+    () => activerTemoins((beta ?? settings.temoins !== false) && isDesktopApp()),
+    [settings.temoins, beta],
+  );
 
   // Cleanup à l'unmount (la sauvegarde différée est annulée par son propre effet)
   useEffect(() => () => abortControllerRef.current?.abort(), []);

@@ -1,0 +1,71 @@
+---
+title: "Corriger dans vos applications"
+description: "Corriger hors de la fenêtre Grammaria : raccourci global, extensions Firefox, Chromium et Thunderbird, et ce qui reste sur votre ordinateur."
+---
+
+Depuis la version 0.10, l'[application de bureau](/docs/demarrer/application-bureau/) corrige aussi le texte que vous écrivez ailleurs : formulaire web, courriel, bloc-notes. Deux moyens : le **raccourci global**, pour toute application, et les **extensions** de navigateur et de Thunderbird (0.11), plus précises. Dans les deux cas, la bulle de Grammaria s'ouvre près du champ avec le texte corrigé, l'astuce ou le choix à deux formes : **Remplacer** écrit le texte corrigé, **Ignorer** (ou Échap) ferme sans rien changer. Les fautes vont dans le même journal.
+
+## Réglages
+
+Tout est coupé par défaut, dans **Paramètres → Applications** :
+
+1. **Rester en arrière-plan** : fermer la fenêtre garde Grammaria dans la zone de notification (clic droit sur l'icône : **Ouvrir Grammaria**, **Quitter**). **Démarrer avec la session** la lance en arrière-plan à l'ouverture de la session.
+2. **Corriger la sélection par un raccourci** : `Ctrl+Shift+Space` par défaut (`⌥⌘G` sur macOS), modifiable (ex. `Ctrl+Alt+G`).
+3. **Applications autorisées** : cochez celles où Grammaria doit répondre, au raccourci comme aux extensions. Ailleurs, il ne fait rien d'autre que vous le dire. Une extension ne marche que si son navigateur (Firefox, Chrome, Edge, Brave…) ou Thunderbird est coché.
+
+Grammaria doit être lancée, en arrière-plan au moins : le raccourci et les extensions passent par elle.
+
+## Le raccourci global
+
+Dans une application autorisée, sélectionnez du texte puis le raccourci. **Remplacer** recolle le texte corrigé à la place de la sélection. Votre presse-papiers est rendu tel qu'il était (texte seulement : une image copiée avant le raccourci est perdue).
+
+- **Linux sous Wayland** : le raccourci global n'y existe pas. Liez plutôt la commande `grammaria --corriger` à un raccourci du bureau ; la rubrique **Applications** affiche la commande exacte (chemin de l'AppImage compris). Installez `wl-clipboard`.
+  - **Hyprland** : ajoutez à `hyprland.conf` la ligne `bind = CTRL SHIFT, space, exec, grammaria --corriger`. Surlignez du texte (inutile de copier) puis pressez le raccourci ; les applications autorisées s'appliquent. Avec `wtype` installé, **Remplacer** recolle ; sans lui, collez avec `Ctrl+V` (le texte corrigé reste dans le presse-papiers). Pour que la bulle flotte au lieu d'être pavée : `windowrulev2 = float, title:^(Grammaria - bulle)$` (syntaxe à adapter aux versions récentes de Hyprland).
+  - **GNOME, KDE** : raccourci personnalisé dans les paramètres du clavier. Copiez le texte (`Ctrl+C`), pressez le raccourci : la bulle corrige le presse-papiers, **Remplacer** y met le texte corrigé (collez avec `Ctrl+V`), **Ignorer** n'y touche pas. La fenêtre active n'étant pas lisible, presser le raccourci vaut accord.
+- **macOS** : le raccourci demande la permission Accessibilité, voir [macOS](/docs/demarrer/application-bureau/#macos).
+
+## Extensions Firefox et Chromium
+
+Pour Firefox 140 et suivants, et les navigateurs Chromium : Chrome, Edge, Brave… Les paquets sont joints à chaque [release](https://github.com/WillIsback/Grammaria/releases) :
+
+| Navigateur | Fichier | Installation |
+|---|---|---|
+| Firefox | `grammaria-firefox-x.y.z.xpi` | Signé par Mozilla, hors catalogue. Ouvrez `about:addons`, roue dentée, **Installer un module depuis un fichier**. |
+| Chrome, Edge, Brave | `grammaria-chromium-x.y.z.zip` | En attendant le Chrome Web Store et Edge Add-ons : décompressez le fichier, ouvrez la page des extensions (`chrome://extensions`, `edge://extensions`…), activez le **mode développeur**, puis **Charger l'extension non empaquetée** et choisissez le dossier. |
+
+L'extension parle à Grammaria par la messagerie native du navigateur. Rien à configurer : à chaque lancement, Grammaria écrit le manifeste d'hôte pour les navigateurs présents (clés `HKCU` sous Windows). Lancez-la une fois avant d'essayer l'extension.
+
+**Corriger** : cliquez dans un champ de texte, puis clic droit **Corriger avec Grammaria**, ou `Alt+Maj+G` (modifiable dans la page des raccourcis d'extensions du navigateur). Si vous avez sélectionné une partie du champ, seule cette partie est corrigée ; sinon, tout le champ. Le texte accepté est inséré comme une frappe : le plus souvent, `Ctrl+Z` l'annule.
+
+En cas de refus, un message s'affiche en bas à droite de la page :
+
+| Message | Que faire |
+|---|---|
+| Grammaria n'est pas lancée | Ouvrez-la, puis réessayez. |
+| Grammaria est introuvable | Installez-la, ou lancez-la une fois pour écrire le manifeste d'hôte. |
+| … n'est pas autorisé dans Grammaria | Cochez le navigateur dans **Paramètres → Applications**. |
+| Champ protégé | Mot de passe, carte de paiement ou code à usage unique : Grammaria ne le lit pas. |
+| Le champ a changé pendant la correction | Vous avez écrit pendant que la bulle était ouverte : rien n'est remplacé, relancez la correction. |
+
+:::caution[Webmails et éditeurs riches]
+Sans sélection, le contenu d'un éditeur riche (corps d'un webmail, par exemple) est réécrit **en texte brut** : gras, liens et images du champ sont perdus. Sélectionnez plutôt le passage à corriger.
+:::
+
+## Extension Thunderbird
+
+Pour Thunderbird 128 et suivants. Installez `grammaria-thunderbird-x.y.z.xpi`, joint à la release : menu **Outils → Modules complémentaires et thèmes**, roue dentée, **Installer un module depuis un fichier**. Le paquet n'est pas signé : Thunderbird ne l'exige pas.
+
+Dans la fenêtre de rédaction, cliquez sur le bouton **Corriger** de la barre d'outils, ou `Alt+Maj+G`. Grammaria corrige l'objet et le corps du courriel ; les citations (`>` et texte cité) et la signature ne sont pas lues. Le texte accepté est réécrit mot à mot : gras, liens et mise en forme restent en place. Si le brouillon a changé pendant la correction, rien n'est remplacé. Les messages s'affichent en notification.
+
+**Outlook** : un complément est prévu pour la version 0.12.0.
+
+## Confidentialité
+
+- Le texte ne quitte pas votre ordinateur, sauf vers le modèle de langage que vous avez choisi (mode assistant), comme dans la fenêtre principale. Avec un modèle local (Ollama), rien ne sort.
+- Il n'est jamais écrit dans le journal des fautes ni dans le journal technique.
+- Les champs de mot de passe, de paiement et de code à usage unique sont exclus.
+- Les extensions ne lisent la page qu'à votre demande (menu ou raccourci), et seulement le champ actif ; jamais les pages du navigateur ni celles des magasins d'extensions. Elles passent par un canal local à l'ordinateur (`127.0.0.1`), protégé par un jeton aléatoire tiré à chaque lancement et lisible par votre seul compte.
+
+## Pour la DSI
+
+Le `.msi` enregistre l'hôte natif pour toute la machine (`HKLM`). Les extensions s'imposent par les stratégies des navigateurs : `policies.json` (`ExtensionSettings`) pour Firefox et Thunderbird, `ExtensionInstallForcelist` pour Chrome et Edge. Voir [Extensions de navigateur](/docs/demarrer/deploiement-dsi/#extensions-de-navigateur), et la stratégie `ApplicationsAutorisees` pour cocher les navigateurs à l'avance.

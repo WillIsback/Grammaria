@@ -22,6 +22,7 @@
     "allow-correcteur-prechauffer",
     "allow-correcteur-controler",
     "allow-export-beta-enregistrer",
+    "allow-strategies-lire",
     "allow-integration-reglages",
     "allow-integration-enregistrer",
     "allow-integration-applications",
