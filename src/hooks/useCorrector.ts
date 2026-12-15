@@ -295,6 +295,7 @@ export function useCorrector({ revision: avecRevision = true } = {}) {
           setError(err instanceof Error ? err.message : MESSAGE_ECHEC_CORRECTION);
         }
       } finally {
+        finEcriture(); // aussi sur une erreur levée avant le flux
         isRunningRef.current = false;
         setIsLoadingText(false);
         setIsWriting(false);
