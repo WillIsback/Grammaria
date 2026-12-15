@@ -20,6 +20,14 @@ const SETTINGS_KEY = "grammaria:settings";
  * modèle ni nouvelle écriture au journal. Rien n'est écrit sur disque.
  */
 const CACHE_MAX = 5;
+
+/**
+ * Attente avant de demander la question de révision (#62). Une correction plus
+ * rapide n'en pose pas : la question, sans lien avec le texte, ne ferait que
+ * passer à l'écran, tout en comptant comme posée et en privant le texte de son
+ * astuce ou de son choix à deux formes.
+ */
+export const DELAI_REVISION_MS = 1500;
 interface ResultatEnCache {
   outputText: string;
   corrections: CorrectionEntry[];
@@ -64,7 +72,8 @@ function describeCorrection(c: AnalyzedCorrection): CorrectionEntry {
   return { avant: c.avant, apres: c.apres, regle };
 }
 
-export function useCorrector() {
+/** `revision: false` : pas de question de révision, que la vue n'afficherait pas (bulle). */
+export function useCorrector({ revision: avecRevision = true } = {}) {
   const [textContent, setTextContent] = useState("");
   const [outputText, setOutputText] = useState("");
   const [corrections, setCorrections] = useState<CorrectionEntry[]>([]);
@@ -170,16 +179,25 @@ export function useCorrector() {
 
       abortControllerRef.current = new AbortController();
 
-      // Question de révision (issue #62) : demandée en parallèle, jamais attendue.
-      // Si elle arrive, elle tient lieu de sollicitation pour ce texte.
-      if (settings.revisionQuestion !== false) {
-        const controleur = abortControllerRef.current;
-        void fetchRevision(controleur.signal).then((question) => {
-          if (!question || abortControllerRef.current !== controleur) return;
-          revisionPoseeRef.current = true;
-          setRevision(question);
-        });
-      }
+      // Question de révision (issue #62) : demandée si le modèle écrit encore
+      // après DELAI_REVISION_MS, jamais attendue. Si elle arrive pendant
+      // l'écriture, elle tient lieu de sollicitation pour ce texte.
+      let enEcriture = true;
+      const signal = abortControllerRef.current.signal;
+      const minuteur =
+        !avecRevision || settings.revisionQuestion === false
+          ? undefined
+          : setTimeout(() => {
+              void fetchRevision(signal).then((question) => {
+                if (!question || !enEcriture) return;
+                revisionPoseeRef.current = true;
+                setRevision(question);
+              });
+            }, DELAI_REVISION_MS);
+      const finEcriture = () => {
+        enEcriture = false;
+        clearTimeout(minuteur);
+      };
 
       try {
         // Le LLM ne renvoie que le texte corrigé. Le correcteur grammatical
@@ -187,7 +205,6 @@ export function useCorrector() {
         // fautes. Les trois étapes (détection, correction, analyse) reçoivent le
         // même texte préparé : sinon une coupe ou un caractère retiré
         // apparaîtrait comme une correction, voire comme une faute.
-        const signal = abortControllerRef.current.signal;
         const input = prepareInput(textContent);
         // Avertissements cumulés, affichés ensemble.
         const notices: string[] = [];
@@ -212,7 +229,7 @@ export function useCorrector() {
             setOutputText(text);
             setIsLoadingText(false);
           },
-        });
+        }).finally(finEcriture);
 
         if (!finalText || finalText.trim().length === 0) {
           throw new ErreurCorrection(
@@ -285,7 +302,7 @@ export function useCorrector() {
         abortControllerRef.current = null;
       }
     },
-    [textContent, settings, clearResult],
+    [textContent, settings, clearResult, avecRevision],
   );
 
   const handleReset = useCallback(() => {
