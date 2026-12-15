@@ -21,7 +21,9 @@ import { Output } from "./Output";
 const fermer = () => void fermerBulle().catch(() => window.close());
 
 export function Bulle() {
-  const c = useCorrector();
+  // Pas de question de révision : la bulle ne l'affiche pas, et une question
+  // posée en silence priverait le texte de son astuce.
+  const c = useCorrector({ revision: false });
   const { setTextContent, textContent, handleCorrect } = c;
   const [selection, setSelection] = useState<Selection | null | undefined>(undefined);
   // Le journal (analyse, réponse au choix) est écrit avant que la bulle se ferme.

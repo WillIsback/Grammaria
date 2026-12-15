@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { useCorrector } from "../../src/hooks/useCorrector";
+import { DELAI_REVISION_MS, useCorrector } from "../../src/hooks/useCorrector";
 
 vi.mock("../../src/utils/llm", () => ({
   correctText: vi.fn(),
@@ -228,22 +228,82 @@ describe("useCorrector — texte préparé et troncature", () => {
       return JSON.parse((appel[1] as RequestInit).body as string);
     };
 
-    it("demande une question au lancement et la rend disponible à l'écran", async () => {
+    /** Correction qui dure `duree` ms (minuteurs simulés), menée jusqu'au bout. */
+    async function correctionDe(
+      duree: number,
+      fetchMock: ReturnType<typeof vi.fn>,
+      options?: { revision: boolean },
+    ) {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      const { correctText } = await import("../../src/utils/llm");
+      vi.mocked(correctText).mockImplementation(
+        () => new Promise((r) => setTimeout(() => r({ text: CORRECTED, duration: duree }), duree)),
+      );
+      const { result } = renderHook(() => useCorrector(options));
+      await act(async () => {
+        result.current.setTextContent(ORIGINAL);
+      });
+      let fin: Promise<void> = Promise.resolve();
+      await act(async () => {
+        fin = result.current.handleCorrect();
+      });
+      await act(() => vi.advanceTimersByTimeAsync(duree - 1));
+      const pendantEcriture = {
+        revision: result.current.revision,
+        isWriting: result.current.isWriting,
+      };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10 * DELAI_REVISION_MS);
+        await fin;
+      });
+      vi.useRealTimers();
+      return { result, pendantEcriture };
+    }
+    const revisionDemandee = (fetchMock: ReturnType<typeof vi.fn>) =>
+      fetchMock.mock.calls.some(([url]) => url === "/api/revision");
+
+    it("demande une question quand le modèle écrit encore et l'affiche pendant l'écriture", async () => {
       const fetchMock = serveur(QUESTION);
-      const result = await runCorrection(fetchMock);
-      expect(fetchMock.mock.calls.some(([url]) => url === "/api/revision")).toBe(true);
-      await waitFor(() => expect(result.current.revision).toEqual(QUESTION));
+      const { pendantEcriture } = await correctionDe(3 * DELAI_REVISION_MS, fetchMock);
+      expect(revisionDemandee(fetchMock)).toBe(true);
+      expect(pendantEcriture).toEqual({ revision: QUESTION, isWriting: true });
+      expect(corpsAnalyse(fetchMock).revisionPosee).toBe(true);
     });
 
-    it("prévient l'analyse qu'une question a été posée pour ce texte", async () => {
+    it("une correction rapide ne pose pas de question et garde son intervention", async () => {
+      // Bug signalé : une question sans lien avec le texte passait à l'écran le
+      // temps d'un éclair, puis l'analyse, la croyant posée, retirait l'astuce.
       const fetchMock = serveur(QUESTION);
-      await runCorrection(fetchMock);
-      expect(corpsAnalyse(fetchMock).revisionPosee).toBe(true);
+      const { result } = await correctionDe(DELAI_REVISION_MS / 3, fetchMock);
+      expect(revisionDemandee(fetchMock)).toBe(false);
+      expect(result.current.revision).toBeNull();
+      expect(corpsAnalyse(fetchMock).revisionPosee).toBeUndefined();
+    });
+
+    it("une question arrivée après l'écriture n'est ni affichée ni signalée", async () => {
+      const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
+        if (url === "/api/check") return json({ matches: [] });
+        if (url === "/api/revision")
+          return new Promise((r) => setTimeout(() => r(json({ question: QUESTION })), 1000));
+        return json(ANALYSE);
+      });
+      const { result } = await correctionDe(DELAI_REVISION_MS + 500, fetchMock);
+      expect(revisionDemandee(fetchMock)).toBe(true);
+      expect(result.current.revision).toBeNull();
+      expect(corpsAnalyse(fetchMock).revisionPosee).toBeUndefined();
+    });
+
+    it("la bulle, qui n'affiche pas la question, ne la demande pas", async () => {
+      const fetchMock = serveur(QUESTION);
+      await correctionDe(3 * DELAI_REVISION_MS, fetchMock, { revision: false });
+      expect(revisionDemandee(fetchMock)).toBe(false);
+      expect(corpsAnalyse(fetchMock).revisionPosee).toBeUndefined();
     });
 
     it("ne signale rien à l'analyse quand aucune question n'était due", async () => {
       const fetchMock = serveur(null);
-      const result = await runCorrection(fetchMock);
+      const { result } = await correctionDe(3 * DELAI_REVISION_MS, fetchMock);
       expect(result.current.revision).toBeNull();
       expect(corpsAnalyse(fetchMock).revisionPosee).toBeUndefined();
     });
