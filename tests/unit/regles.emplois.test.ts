@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import { analyze } from "../../src/analysis/analyze";
-import { detecteEmplois, reglesEmployees } from "../../src/analysis/regles/emplois";
+import {
+  detecteEmplois,
+  notionsEmployees,
+  reglesEmployees,
+} from "../../src/analysis/regles/emplois";
 
 const passages = (original: string, corrige: string) =>
   analyze(original, corrige, []).corrections.map((c) => ({ start: c.start, end: c.end }));
@@ -55,9 +59,32 @@ describe("reglesEmployees — emplois corrects d'une paire (issue #60)", () => {
 });
 
 describe("detecteEmplois", () => {
-  it("vaut pour les fiches de type paire seulement", () => {
+  it("vaut pour les paires et les notions dont le moteur donne les occasions (#110)", () => {
     expect(detecteEmplois("PAIRE:a/à")).toBe(true);
+    expect(detecteEmplois("ACCORD_SUJET_VERBE")).toBe(true);
     expect(detecteEmplois("TERMINAISON:er/é")).toBe(false);
+    expect(detecteEmplois("GROUPE_NOMINAL")).toBe(false);
     expect(detecteEmplois("ACCORD")).toBe(false);
+  });
+});
+
+describe("notionsEmployees — occasions justes du moteur (#110)", () => {
+  const SV = "ACCORD_SUJET_VERBE";
+  const occ = (offset: number, ok = true, notion = SV) => ({ notion, offset, length: 5, ok });
+
+  it("garde les notions d'une occasion juste, une fois chacune", () => {
+    expect(notionsEmployees([occ(0), occ(10), occ(20, false)], [])).toEqual([SV]);
+  });
+
+  it("ignore une occasion fausse, ou que la correction a modifiée", () => {
+    expect(notionsEmployees([occ(0, false)], [])).toEqual([]);
+    expect(notionsEmployees([occ(10)], [{ start: 12, end: 14 }])).toEqual([]);
+    expect(notionsEmployees([occ(10)], [{ start: 15, end: 16 }])).toEqual([SV]);
+  });
+
+  it("écarte une occasion forgée : notion sans occasions, champs mal typés", () => {
+    const forgees = [occ(0, true, "GROUPE_NOMINAL"), occ(0, true, "mot du texte"), { notion: SV }];
+    expect(notionsEmployees(forgees as never, [])).toEqual([]);
+    expect(notionsEmployees(undefined, [])).toEqual([]);
   });
 });

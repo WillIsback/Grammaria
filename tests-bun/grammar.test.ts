@@ -56,6 +56,21 @@ describe("GrammarChecker", () => {
     expect(matches.some((m) => m.rule.id === "ACCORD_SUJET_VERBE")).toBe(true);
   });
 
+  it("controler : notion de chaque règle et occasions d'accord sujet-verbe (#110)", async () => {
+    const text = "Les enfants était contents. 😀 Ils mangent.";
+    const { matches, occasions } = await checker.controler(text);
+    const faute = matches.find((m) => m.rule.id === "ACCORD_SUJET_VERBE");
+    expect(faute?.rule.notion).toBe("ACCORD_SUJET_VERBE");
+    // Positions en unités UTF-16, sans texte : le verbe de chaque accord vérifié.
+    expect(occasions?.map((o) => [text.slice(o.offset, o.offset + o.length), o.ok])).toEqual([
+      ["était", false],
+      ["mangent", true],
+    ]);
+    expect(Object.keys(occasions?.[0] ?? {}).sort()).toEqual(["length", "notion", "offset", "ok"]);
+    // Sans l'option, les détections sont les mêmes.
+    expect(await checker.check(text)).toEqual(matches);
+  });
+
   it("ne signale pas en orthographe un mot inconnu qui a l'allure d'un nom propre", async () => {
     // Profil de Grammaria (assets/fr/grammaria/profile.txt du moteur).
     const matches = await checker.check("Hier, j'ai vu Pencroff à la gare.");

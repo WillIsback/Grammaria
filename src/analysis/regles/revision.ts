@@ -10,6 +10,8 @@
  * écrite ici pour chaque fiche de type paire, pour le futur ou conditionnel
  * (issue #73) et pour les règles du moteur qui ont une fiche (issue #74). Chaque phrase est
  * vérifiée par le moteur et l'analyse de Grammaria (tests-bun/revision.moteur.test.ts, #111).
+ * Les occasions du moteur (#110) ne servent qu'à compter les emplois d'une notion :
+ * leur position n'entre jamais dans une question.
  *
  * Logique pure : les états des règles, le nombre de bonnes réponses et
  * l'heure donnent la question, ou null si aucune règle n'est due.

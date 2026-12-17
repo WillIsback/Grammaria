@@ -125,7 +125,7 @@ const modele: ModeleDeps = {
 
 const gestionnaireApi = creerGestionnaire({
   journal,
-  correcteur: grammar,
+  correcteur: { check: (texte) => grammar.controler(texte) },
   reglages: {
     vuePublique: () => ({
       editable: false,

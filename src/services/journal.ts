@@ -3,7 +3,7 @@ import type { BadgeAnnonce } from "../analysis/badges/vue";
 import type { TendanceRegle } from "../analysis/progression/tendance";
 import type { Intervention, Reussite } from "../analysis/regles/intervention";
 import type { QuestionRevision } from "../analysis/regles/revision";
-import type { LTMatch, WeekSummary } from "../types";
+import type { LTResponse, WeekSummary } from "../types";
 
 export interface AnalysisResponse extends Analysis {
   week: WeekSummary;
@@ -21,7 +21,7 @@ export interface AnalysisResponse extends Analysis {
 export async function analyzeCorrection(
   original: string,
   corrected: string,
-  matches: LTMatch[],
+  { matches, occasions }: LTResponse,
   signal?: AbortSignal,
   /** Une question de révision a été posée pendant l'attente de ce texte (issue #62). */
   revisionPosee = false,
@@ -29,11 +29,13 @@ export async function analyzeCorrection(
   const response = await fetch("/api/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(
-      revisionPosee
-        ? { original, corrected, matches, revisionPosee: true }
-        : { original, corrected, matches },
-    ),
+    body: JSON.stringify({
+      original,
+      corrected,
+      matches,
+      ...(occasions && { occasions }),
+      ...(revisionPosee && { revisionPosee: true }),
+    }),
     signal,
   });
   if (!response.ok) throw new Error(`Analyse indisponible: ${response.status}`);

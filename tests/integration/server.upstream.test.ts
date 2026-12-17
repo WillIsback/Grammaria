@@ -70,9 +70,12 @@ describe("server.ts — correcteur grammatical intégré", () => {
     expect(handlerSource).toMatch(/path === "\/api\/check"/);
     expect(handlerSource).toMatch(/await correcteur\.check\(text\)/);
     expect(handlerSource).toMatch(/text\.length > MAX_ANALYZE_LENGTH/);
-    // Sur le serveur, le correcteur injecté est le GrammarChecker du processus.
+    // Sur le serveur, le correcteur injecté est le GrammarChecker du processus, occasions
+    // comprises (#110).
     expect(serverSource).toMatch(/const grammar = new GrammarChecker\(\);/);
-    expect(serverSource).toMatch(/correcteur: grammar,/);
+    expect(serverSource).toMatch(
+      /correcteur: \{ check: \(texte\) => grammar\.controler\(texte\) \}/,
+    );
   });
 });
 

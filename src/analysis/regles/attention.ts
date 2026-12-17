@@ -12,15 +12,16 @@ import type { Analysis } from "../analyze";
 import { reglesEmployees } from "./emplois";
 
 /**
- * Notions employées correctement dans le texte (clés de règle). Aujourd'hui
- * les paires (`reglesEmployees`) ; les occasions du moteur (#110) s'y
- * ajouteront ici, sans changer l'appel. Sans le texte d'origine, rien.
+ * Notions employées correctement dans le texte (clés de règle) : les paires
+ * (`reglesEmployees`, pas sans le texte d'origine) et les occasions justes du
+ * moteur (#110, retenues par `analyze`). Clés triées.
  */
 export function emploisDuTexte(
-  analysis: Pick<Analysis, "corrections">,
+  analysis: Pick<Analysis, "corrections" | "emploisMoteur">,
   original: string | undefined,
 ): string[] {
-  return original === undefined ? [] : reglesEmployees(original, analysis.corrections);
+  const paires = original === undefined ? [] : reglesEmployees(original, analysis.corrections);
+  return [...new Set([...paires, ...(analysis.emploisMoteur ?? [])])].sort();
 }
 
 /** Vrai si la faute porte sur une notion employée correctement ailleurs dans le texte. */

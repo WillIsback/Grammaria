@@ -4,7 +4,8 @@
  * Le moteur est dans le backend Rust de l'application (grammaria-rc, lié à src-tauri :
  * src-tauri/src/correcteur.rs). Cette façade appelle ses deux commandes et garde le contrat de
  * `GrammarChecker` du serveur (grammar.ts), pour que le gestionnaire de POST /api/check partagé
- * l'utilise tel quel : `check(text)` rend les détections au format de la réponse du serveur.
+ * l'utilise tel quel : `check(text)` rend les détections et les occasions d'emploi (#110) au
+ * format de la réponse du serveur.
  *
  * - Les données ne sont chargées qu'à la première demande (ou par `prechauffer()`), côté Rust,
  *   hors du fil principal ; les demandes faites pendant le chargement l'attendent.
@@ -14,7 +15,7 @@
  *
  * Plus de Worker ni d'archive de règles dans la page : rien à télécharger, rien à évaluer.
  */
-import type { LTMatch } from "../types.ts";
+import type { LTResponse } from "../types.ts";
 import { type Invoke, invokeSur } from "./tauri.ts";
 
 /** Mesures du chargement des données du moteur (`MesuresChargement` de correcteur.rs). */
@@ -80,13 +81,13 @@ export class CorrecteurBureau {
     return chargement;
   }
 
-  /** Détections du moteur sur `text`, au format de POST /api/check. */
-  async check(text: string): Promise<LTMatch[]> {
+  /** Détections et occasions du moteur sur `text`, au format de POST /api/check. */
+  async check(text: string): Promise<LTResponse> {
     // Le backend charge les données à la première commande, quelle qu'elle soit : passer par
     // `prechauffer` tient l'état (et les mesures) à jour. Après une erreur, on retente.
     if (this.etat !== "pret") await this.prechauffer();
     if (this.ferme) throw new Error("Le correcteur grammatical a été arrêté.");
-    return this.avecDelai(this.appeler<LTMatch[]>("correcteur_controler", { texte: text }));
+    return this.avecDelai(this.appeler<LTResponse>("correcteur_controler", { texte: text }));
   }
 
   /**

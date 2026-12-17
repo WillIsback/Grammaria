@@ -2,7 +2,9 @@
  * Rattachement d'une règle du moteur à sa notion (#86), selon la table de
  * grammaria-rc (`notions.data.ts`) : identifiant exact, motif le plus long
  * (`PREFIXE*`, `*SUFFIXE`), catégorie, sinon `AUTRE`. Même logique que le
- * moteur (`src/notions.rs`).
+ * moteur (`src/notions.rs`). Depuis #110, la notion vient du moteur
+ * (`rule.notion`) ; la table sert encore aux libellés, à la migration v4 des
+ * journaux 0.5 à 0.8 et aux détections sans notion.
  */
 import { NOTIONS_TSV } from "./notions.data";
 

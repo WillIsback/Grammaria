@@ -486,6 +486,16 @@ describe("acquisition sur emplois corrects (issue #60)", () => {
     expect(usage(accord, { textTimesSinceLastFault: textes, correctUseTimes: [] })).toBe("acquise");
   });
 
+  it("l'accord sujet-verbe se mérite aussi sur ses occasions justes (#110)", () => {
+    const sv = appliquerEvenement("ACCORD_SUJET_VERBE", null, { type: "faute", count: 3 }, {}, J0)
+      ?.state as RuleState;
+    const emplois = textesQuotidiens(J0, SEUILS.acquisitionEmploisMin);
+    expect(usage(sv, { textTimesSinceLastFault: textes, correctUseTimes: [] })).toBe("signalee");
+    expect(usage(sv, { textTimesSinceLastFault: textes, correctUseTimes: emplois })).toBe(
+      "acquise",
+    );
+  });
+
   it("le seuil d'emplois est au moins celui des jours actifs", () => {
     expect(SEUILS.acquisitionEmploisMin).toBeGreaterThanOrEqual(SEUILS.acquisitionJoursActifsMin);
   });

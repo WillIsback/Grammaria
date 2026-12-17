@@ -1,7 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { LTMatch } from "./src/types.ts";
+import type { LTMatch, LTResponse } from "./src/types.ts";
 
 /**
  * Correcteur grammatical intégré (depuis la 0.4.0) : le moteur Rust grammaria-rc
@@ -9,8 +9,9 @@ import type { LTMatch } from "./src/types.ts";
  * part, lancé une fois et gardé ouvert (`grammaria serve`). Aucun service externe à lancer.
  *
  * Protocole (une demande à la fois, traitées dans l'ordre) :
- *   → `<id> <octets>\n` puis le texte en UTF-8
- *   ← une ligne JSON `{"id":…,"matches":[…]}`, positions en unités UTF-16 comme en JavaScript
+ *   → `<id> <octets>[ occasions]\n` puis le texte en UTF-8
+ *   ← une ligne JSON `{"id":…,"matches":[…]}`, positions en unités UTF-16 comme en JavaScript,
+ *     avec `"occasions":[…]` (accords vérifiés, sans texte) si l'en-tête le demande (#110)
  * Le moteur écrit `{"ready":true}` une fois ses données chargées.
  *
  * Le binaire et ses données sont produits par `scripts/moteur/construire.sh` dans `moteur/`.
@@ -50,12 +51,12 @@ export function cheminDonnees(): string {
 }
 
 type Pending = {
-  resolve: (matches: LTMatch[]) => void;
+  resolve: (reponse: LTResponse) => void;
   reject: (error: Error) => void;
   timer: ReturnType<typeof setTimeout>;
 };
 
-type Reply = { ready?: boolean; id?: number; matches?: LTMatch[]; error?: string };
+type Reply = Partial<LTResponse> & { ready?: boolean; id?: number; error?: string };
 
 export class GrammarChecker {
   private moteur: ChildProcessWithoutNullStreams | null = null;
@@ -86,7 +87,17 @@ export class GrammarChecker {
     });
   }
 
-  check(text: string): Promise<LTMatch[]> {
+  /** Détections de `text`. */
+  async check(text: string): Promise<LTMatch[]> {
+    return (await this.demander(text, false)).matches;
+  }
+
+  /** Détections et occasions d'emploi de `text` (#110) : la réponse de POST /api/check. */
+  controler(text: string): Promise<LTResponse> {
+    return this.demander(text, true);
+  }
+
+  private demander(text: string, occasions: boolean): Promise<LTResponse> {
     return new Promise((resolve, reject) => {
       let moteur: ChildProcessWithoutNullStreams;
       try {
@@ -104,7 +115,8 @@ export class GrammarChecker {
       this.pending.set(id, { resolve, reject, timer });
       // Un seul write : l'en-tête et le texte ne peuvent pas être séparés par une autre demande.
       const corps = Buffer.from(text, "utf8");
-      moteur.stdin.write(Buffer.concat([Buffer.from(`${id} ${corps.length}\n`), corps]));
+      const entete = `${id} ${corps.length}${occasions ? " occasions" : ""}\n`;
+      moteur.stdin.write(Buffer.concat([Buffer.from(entete), corps]));
     });
   }
 
@@ -180,8 +192,9 @@ export class GrammarChecker {
     if (!entry) return;
     this.pending.delete(reponse.id);
     clearTimeout(entry.timer);
-    if (reponse.error !== undefined) entry.reject(new Error(reponse.error));
-    else entry.resolve(reponse.matches ?? []);
+    const { error, matches = [], occasions } = reponse;
+    if (error !== undefined) entry.reject(new Error(error));
+    else entry.resolve(occasions ? { matches, occasions } : { matches });
   }
 
   private arreter(error: Error): void {

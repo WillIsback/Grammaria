@@ -34,11 +34,23 @@ export interface LTMatch {
     description?: string;
     issueType?: string;
     category?: { id: string; name: string };
+    /** Notion pédagogique de la règle (#86), donnée par le moteur (#110). */
+    notion?: string;
   };
+}
+
+/** Accord vérifié par le moteur, juste ou faux (#110) : position seule, jamais le texte. */
+export interface Occasion {
+  notion: string;
+  offset: number;
+  length: number;
+  ok: boolean;
 }
 
 export interface LTResponse {
   matches: LTMatch[];
+  /** Occasions d'emploi, quand elles sont demandées au moteur (#110). */
+  occasions?: Occasion[];
 }
 
 // LLM types (migrés depuis api.ts)

@@ -39,12 +39,38 @@ describe("estAttention — faute d'attention ou règle ignorée (#108)", () => {
     ]);
   });
 
-  it("sans le texte d'origine, aucun emploi n'est connu", () => {
+  it("sans le texte d'origine, aucun emploi de paire n'est connu", () => {
     const analyse = analyze("Ils ont dit qu'ils on fini.", "Ils ont dit qu'ils ont fini.", []);
     expect(emploisDuTexte(analyse, undefined)).toEqual([]);
   });
 
-  it.todo("accord sujet-verbe : emplois tirés des occasions du moteur (#110)");
+  it("accord sujet-verbe : emplois tirés des occasions du moteur (#110)", () => {
+    const original = "Les enfants était contents. Ils mangent.";
+    const corrige = "Les enfants étaient contents. Ils mangent.";
+    const accord = {
+      message: "Accord",
+      shortMessage: "",
+      offset: 12,
+      length: 5,
+      replacements: [{ value: "étaient" }],
+      rule: { id: "ACCORD_SUJET_VERBE", notion: "ACCORD_SUJET_VERBE" },
+    };
+    const occasions = (ok: boolean) => [
+      { notion: "ACCORD_SUJET_VERBE", offset: 12, length: 5, ok: false },
+      { notion: "ACCORD_SUJET_VERBE", offset: 32, length: 7, ok },
+    ];
+    const marque = (ok: boolean) => {
+      const analyse = analyze(original, corrige, [accord], occasions(ok));
+      const emplois = emploisDuTexte(analyse, original);
+      return analyse.corrections.flatMap((c) => c.faults.map((f) => estAttention(f, emplois)));
+    };
+    expect(marque(true)).toEqual([true]);
+    expect(marque(false)).toEqual([false]);
+    // Les occasions ne demandent pas le texte d'origine : elles n'en portent rien.
+    expect(
+      emploisDuTexte(analyze(original, corrige, [accord], occasions(true)), undefined),
+    ).toEqual(["ACCORD_SUJET_VERBE"]);
+  });
 });
 
 describe("cycle — une faute d'attention ne fait pas avancer l'état (#108)", () => {

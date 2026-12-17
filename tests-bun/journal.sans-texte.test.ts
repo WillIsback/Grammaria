@@ -103,7 +103,7 @@ describe("Journal — aucun texte de l'utilisateur enregistré (#32)", () => {
       let maintenant = jour(0);
       const gestionnaire = creerGestionnaire({
         journal,
-        correcteur,
+        correcteur: { check: (texte) => correcteur.controler(texte) },
         reglages: {
           vuePublique: () => ({}) as never,
           mettreAJour: () => ({}) as never,
@@ -127,12 +127,11 @@ describe("Journal — aucun texte de l'utilisateur enregistré (#32)", () => {
         expect(reponse?.status).toBe(200);
         return reponse!.text();
       };
-      /** Corrige un texte comme l'interface : détections du vrai moteur, puis analyse. */
+      /** Corrige un texte comme l'interface : détections et occasions du vrai moteur, puis analyse. */
       const corriger = async (original: string, corrected: string, ajout: LTMatch[] = []) => {
-        const { matches } = JSON.parse(await appel("/api/check", { text: original })) as {
-          matches: LTMatch[];
-        };
-        return appel("/api/analyze", { original, corrected, matches: [...matches, ...ajout] });
+        const { matches, occasions } = JSON.parse(await appel("/api/check", { text: original }));
+        const corps = { original, corrected, matches: [...matches, ...ajout], occasions };
+        return appel("/api/analyze", corps);
       };
 
       const reponses: string[] = [];
@@ -212,6 +211,18 @@ describe("Journal — aucun texte de l'utilisateur enregistré (#32)", () => {
         suivants.push(corps.intervention?.type ?? null);
       }
       expect(suivants).toEqual(["attention", "confirmation"]);
+
+      // 6. Occasions d'accord sujet-verbe du moteur (#110) : la notion suivie, puis un emploi
+      // correct dans une phrase à sentinelle. Seuls la notion et la date sont journalisées.
+      const SV = "ACCORD_SUJET_VERBE";
+      for (let i = 0; i < SEUILS.signalementOccurrences; i++) {
+        maintenant = jour(SEUILS.astucesAvantTravail + 4) + i;
+        await corriger("Les enfants était contents.", "Les enfants étaient contents.");
+      }
+      maintenant += 1000;
+      const emploi = `Ils mangent chez ${DANS_LA_PHRASE}.`;
+      await corriger(emploi, emploi);
+      expect((await journal.ruleEvents({ ruleKey: SV })).map((e) => e.type)).toContain("emploi");
 
       // Toutes les routes de consultation.
       for (const route of [
@@ -318,6 +329,9 @@ describe("Libellé des règles : une donnée fixe de la règle, jamais le texte"
         const { ruleKey, label } = regleDuMoteur(m.rule);
         // Clé : une notion de la table (#86), sans mot du texte (règles par mot ramenées).
         expect(libelleNotion(ruleKey), ruleKey).not.toBeNull();
+        // Une confusion entre deux formes d'une paire prend la notion de la paire (rc #27) :
+        // une notion fixe elle aussi, choisie par le moteur.
+        if (ruleKey.startsWith("PAIRE:")) continue;
         const cle = `${m.rule.id}#${m.rule.subId ?? ""}`;
         parRegle.set(cle, (parRegle.get(cle) ?? new Set()).add(label));
       }

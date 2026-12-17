@@ -3,7 +3,7 @@ import type { BadgeAnnonce } from "../src/analysis/badges/vue.ts";
 import type { TendanceRegle } from "../src/analysis/progression/tendance.ts";
 import type { EtatCycle } from "../src/analysis/regles/cycle.ts";
 import type { QuestionRevision } from "../src/analysis/regles/revision.ts";
-import type { LTMatch } from "../src/types.ts";
+import type { LTResponse } from "../src/types.ts";
 import type { ServerSettings, SettingsUpdate } from "./reglages.ts";
 
 /**
@@ -70,9 +70,9 @@ export interface JournalDeps {
   };
 }
 
-/** Correcteur grammatical intégré (règles LanguageTool). */
+/** Correcteur grammatical intégré : détections et occasions d'emploi (#110). */
 export interface CorrecteurDeps {
-  check(text: string): MaybePromise<LTMatch[]>;
+  check(text: string): MaybePromise<LTResponse>;
 }
 
 /** Réglages du LLM. La clé API n'en sort jamais. */
