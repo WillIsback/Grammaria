@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { detecterConfusion, FICHES } from "../../src/analysis/fiches";
 import type { EtatCycle, RuleState } from "../../src/analysis/regles/cycle";
-import { detecteEmplois } from "../../src/analysis/regles/emplois";
 import {
   choisirRevision,
   EXEMPLES_REVISION,
@@ -35,14 +34,14 @@ const aucune = () => 0;
 
 describe("phrases d'exemple des révisions (issue #62)", () => {
   it("chaque fiche de type paire a au moins deux phrases", () => {
-    for (const ruleKey of Object.keys(FICHES).filter(detecteEmplois)) {
+    for (const ruleKey of Object.keys(FICHES).filter((k) => k.startsWith("PAIRE:"))) {
       expect(EXEMPLES_REVISION[ruleKey]?.length, ruleKey).toBeGreaterThanOrEqual(2);
     }
   });
 
   it("les deux formes d'une phrase appartiennent à la paire et diffèrent", () => {
     for (const [ruleKey, exemples] of Object.entries(EXEMPLES_REVISION)) {
-      if (!detecteEmplois(ruleKey)) continue;
+      if (!ruleKey.startsWith("PAIRE:")) continue;
       const formes = ruleKey.slice("PAIRE:".length).split("/");
       for (const e of exemples) {
         expect(formes, `${ruleKey} : ${e.bonne}`).toContain(e.bonne);

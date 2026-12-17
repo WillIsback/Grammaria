@@ -205,7 +205,7 @@ export async function lancerAutotest(contexte: ContexteAutotest): Promise<void> 
       const matches = texte.trim()
         ? ((await (await postJson("/api/check", { text: texte })).json()) as { matches: LTMatch[] })
             .matches
-        : await contexte.correcteur.check(texte);
+        : (await contexte.correcteur.check(texte)).matches;
       const obtenues = matches.map(resumer);
       detections[nom] = obtenues;
       if (JSON.stringify(obtenues) === JSON.stringify(attendues)) identiques++;

@@ -40,8 +40,9 @@ describe("useCorrector — analyse des fautes", () => {
 
   it("envoie le texte d'origine, le texte corrigé et les détections au journal", async () => {
     const matches = [{ offset: 4, length: 2, rule: { id: "ON_ONT" } }];
+    const occasions = [{ notion: "ACCORD_SUJET_VERBE", offset: 0, length: 3, ok: true }];
     const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
-      if (url === "/api/check") return json({ matches });
+      if (url === "/api/check") return json({ matches, occasions });
       return json({
         corrections: [
           {
@@ -70,6 +71,8 @@ describe("useCorrector — analyse des fautes", () => {
       original: ORIGINAL,
       corrected: CORRECTED,
       matches,
+      // Occasions d'emploi du moteur (#110) : positions seules, jamais le texte.
+      occasions,
     });
 
     expect(result.current.outputText).toBe(CORRECTED);

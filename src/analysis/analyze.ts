@@ -1,8 +1,9 @@
-import type { LTMatch } from "../types";
+import type { LTMatch, Occasion } from "../types";
 import { ACCORD_MESSAGE, ACCORD_RULE_KEY, detecterAccord } from "./accord";
 import { countWords, diffHunks, type Hunk } from "./diff";
 import { detecterConfusion, FICHES, ficheDe, type Fiche } from "./fiches";
 import { libelleNotion, NOTION_AUTRE, notionDe } from "./notions";
+import { notionsEmployees } from "./regles/emplois";
 import { noteSur20 } from "./score";
 
 interface Fault {
@@ -45,6 +46,8 @@ export interface Analysis {
   /** Modifications que ni les fiches ni LanguageTool n'expliquent. */
   unclassifiedCount: number;
   score: number | null;
+  /** Notions employées correctement selon les occasions du moteur (#110) : clés seules. */
+  emploisMoteur?: string[];
 }
 
 const NON_COUNTED_ISSUE_TYPES = new Set([
@@ -129,14 +132,16 @@ function libelleFixe(valeur: string | undefined, max: number): string {
 
 /**
  * Clé et libellé fixes d'une règle du moteur : sa notion pédagogique (#86) et
- * le libellé de la notion. Un identifiant non conforme (détection forgée) ou
- * une catégorie non conforme ne disent rien de plus : la règle tombe dans la
- * notion de son identifiant seul, ou dans « Autre ».
+ * le libellé de la notion. La notion donnée par le moteur prime (#110), si
+ * Grammaria la connaît ; sinon, rattachement par l'identifiant. Un identifiant
+ * non conforme (détection forgée) ou une catégorie non conforme ne disent rien
+ * de plus : la règle tombe dans la notion de son identifiant seul, ou dans « Autre ».
  */
 export function regleDuMoteur(rule: LTMatch["rule"]): { ruleKey: string; label: string } {
   const valide = RE_ID_REGLE.test(rule.id);
   const categorie = RE_ID_CATEGORIE.test(rule.category?.id ?? "") ? (rule.category?.id ?? "") : "";
-  const ruleKey = valide ? notionDe(rule.id, categorie) : NOTION_AUTRE;
+  const duMoteur = libelleNotion(rule.notion ?? "") === null ? null : rule.notion;
+  const ruleKey = duMoteur ?? (valide ? notionDe(rule.id, categorie) : NOTION_AUTRE);
   return { ruleKey, label: libelleNotion(ruleKey) ?? "Autre" };
 }
 
@@ -176,7 +181,12 @@ function fauteInterne(
   };
 }
 
-export function analyze(original: string, corrected: string, matches: LTMatch[]): Analysis {
+export function analyze(
+  original: string,
+  corrected: string,
+  matches: LTMatch[],
+  occasions?: Occasion[],
+): Analysis {
   const used = new Set<LTMatch>();
   const corrections: AnalyzedCorrection[] = [];
   let unclassifiedCount = 0;
@@ -237,5 +247,7 @@ export function analyze(original: string, corrected: string, matches: LTMatch[])
     faultCount,
     unclassifiedCount,
     score: noteSur20(faultCount, wordCount),
+    // Occasions du moteur (#110), validées une à une ; un champ forgé n'en donne aucune.
+    ...(Array.isArray(occasions) && { emploisMoteur: notionsEmployees(occasions, corrections) }),
   };
 }

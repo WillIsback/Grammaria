@@ -3,7 +3,7 @@ import type { AnalyzedCorrection } from "../analysis/analyze";
 import type { QuestionRevision } from "../analysis/regles/revision";
 import { type AnalysisResponse, analyzeCorrection, fetchRevision } from "../services/journal";
 import { runLanguageTool } from "../services/languagetool";
-import type { CorrectionEntry, CorrectionSettings, CorrectionStats, LTMatch } from "../types";
+import type { CorrectionEntry, CorrectionSettings, CorrectionStats, LTResponse } from "../types";
 import { ErreurCorrection, MESSAGE_ECHEC_CORRECTION } from "../utils/erreursModele";
 import { activerTurbo } from "../analysis/regles/seuils";
 import { activerTemoins } from "../analysis/regles/temoins";
@@ -219,7 +219,7 @@ export function useCorrector({ revision: avecRevision = true } = {}) {
               `(sur ${input.originalLength.toLocaleString("fr-FR")}).`,
           );
         }
-        const ltPromise: Promise<LTMatch[] | null> = runLanguageTool(input.text, signal).catch(
+        const ltPromise: Promise<LTResponse | null> = runLanguageTool(input.text, signal).catch(
           () => null,
         );
 
@@ -247,8 +247,8 @@ export function useCorrector({ revision: avecRevision = true } = {}) {
         // Le texte corrigé est déjà affiché : un échec de l'analyse ne doit
         // jamais bloquer la copie.
         try {
-          const matches = await ltPromise;
-          if (matches === null) {
+          const detections = await ltPromise;
+          if (detections === null) {
             notify(
               "Le correcteur grammatical est indisponible : l'analyse des fautes est partielle.",
             );
@@ -256,7 +256,7 @@ export function useCorrector({ revision: avecRevision = true } = {}) {
           const result = await analyzeCorrection(
             input.text,
             finalText,
-            matches ?? [],
+            detections ?? { matches: [] },
             signal,
             revisionPoseeRef.current,
           );

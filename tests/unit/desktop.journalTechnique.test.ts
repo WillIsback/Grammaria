@@ -96,7 +96,7 @@ describe("journal technique de la page", () => {
       dependancesBureau({
         api: tauri.api,
         journal,
-        correcteur: { check: async () => [] },
+        correcteur: { check: async () => ({ matches: [] }) },
         surFinCorrection: (mesure) => technique.ecrire("info", ligneFinCorrection(mesure)),
       }),
     );

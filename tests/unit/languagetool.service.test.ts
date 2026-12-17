@@ -11,7 +11,7 @@ describe("runLanguageTool", () => {
     await expect(runLanguageTool("   ")).rejects.toThrow("Le texte ne peut pas être vide");
   });
 
-  it("interroge le correcteur intégré du serveur et retourne ses détections", async () => {
+  it("interroge le correcteur intégré du serveur et retourne ses détections et occasions", async () => {
     const mockResponse: LTResponse = {
       matches: [
         {
@@ -23,13 +23,14 @@ describe("runLanguageTool", () => {
           rule: { id: "ON_ONT", category: { id: "CAT_GRAMMAIRE", name: "Grammaire" } },
         },
       ],
+      occasions: [{ notion: "ACCORD_SUJET_VERBE", offset: 4, length: 2, ok: true }],
     };
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => mockResponse });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     const result = await runLanguageTool("Ils on vu.");
 
-    expect(result).toEqual(mockResponse.matches);
+    expect(result).toEqual(mockResponse);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/check");
     expect(init.method).toBe("POST");

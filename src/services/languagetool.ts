@@ -1,13 +1,13 @@
-import type { LTMatch, LTResponse } from "../types";
+import type { LTResponse } from "../types";
 
 /** Délai côté client ; le serveur borne lui-même l'analyse. */
 const CHECK_TIMEOUT_MS = 30_000;
 
 /**
- * Détections grammaticales du texte, calculées par le correcteur intégré au
- * serveur (règles françaises de LanguageTool, sans service externe).
+ * Détections grammaticales du texte et occasions d'emploi (#110), calculées par
+ * le correcteur intégré au serveur (règles françaises de LanguageTool, sans service externe).
  */
-export async function runLanguageTool(text: string, signal?: AbortSignal): Promise<LTMatch[]> {
+export async function runLanguageTool(text: string, signal?: AbortSignal): Promise<LTResponse> {
   if (!text.trim()) {
     throw new Error("Le texte ne peut pas être vide");
   }
@@ -29,8 +29,7 @@ export async function runLanguageTool(text: string, signal?: AbortSignal): Promi
       throw new Error(`Le correcteur grammatical a échoué (HTTP ${response.status}).`);
     }
 
-    const data: LTResponse = await response.json();
-    return data.matches;
+    return (await response.json()) as LTResponse;
   } finally {
     clearTimeout(timeoutId);
     signal?.removeEventListener("abort", onAbort);

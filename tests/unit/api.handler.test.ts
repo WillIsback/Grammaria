@@ -117,9 +117,10 @@ function creer(overrides: Partial<DependancesApi> = {}, settings: Partial<Server
   const deps: DependancesApi = {
     journal,
     correcteur: {
-      check: async (text) => [
-        { offset: 0, length: text.length, message: "m", rule: { id: "R" } } as never,
-      ],
+      check: async (text) => ({
+        matches: [{ offset: 0, length: text.length, message: "m", rule: { id: "R" } } as never],
+        occasions: [{ notion: "ACCORD_SUJET_VERBE", offset: 0, length: 2, ok: true }],
+      }),
     },
     reglages: {
       vuePublique: () => plusTard(vue),
@@ -372,6 +373,22 @@ describe("creerGestionnaire — journal asynchrone", () => {
     });
   });
 
+  it("POST /api/analyze retient les occasions justes du moteur (#110)", async () => {
+    const { journal } = journalAsynchrone();
+    const analyses: unknown[] = [];
+    journal.record = async (a) => {
+      analyses.push(a.emploisMoteur);
+      return { intervention: null, reussites: [] };
+    };
+    const { traiter } = creer({ journal });
+    const corps = { original: "Ils mangent.", corrected: "Ils mangent.", matches: [] };
+    const occasion = { notion: "ACCORD_SUJET_VERBE", offset: 4, length: 7, ok: true };
+    await traiter(post("/api/analyze", { ...corps, occasions: [occasion] }));
+    await traiter(post("/api/analyze", { ...corps, occasions: "forgé" }));
+    await traiter(post("/api/analyze", corps));
+    expect(analyses).toEqual([["ACCORD_SUJET_VERBE"], undefined, undefined]);
+  });
+
   it("DELETE /api/journal attend l'effacement", async () => {
     const { traiter, appels } = creer();
     const response = (await traiter(requete("/api/journal", { method: "DELETE" }))) as Response;
@@ -421,6 +438,10 @@ describe("creerGestionnaire — correcteur et réglages", () => {
     expect((await traiter(post("/api/check", "{")))!.status).toBe(400);
     const body = await (await traiter(post("/api/check", { text: "Il a manger." })))!.json();
     expect(body.matches).toHaveLength(1);
+    // Occasions du moteur (#110) : positions seules, rendues telles quelles à la page.
+    expect(body.occasions).toEqual([
+      { notion: "ACCORD_SUJET_VERBE", offset: 0, length: 2, ok: true },
+    ]);
   });
 
   it("POST /api/check : 503 si le correcteur échoue", async () => {

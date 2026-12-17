@@ -188,7 +188,7 @@ export function creerGestionnaire(
       if (path === "/api/analyze" && req.method === "POST") {
         const body = await readJson(req);
         if (body === undefined) return json({ error: "Invalid JSON" }, headers, 400);
-        const { original, corrected, matches, revisionPosee } = body ?? {};
+        const { original, corrected, matches, occasions, revisionPosee } = body ?? {};
         if (
           typeof original !== "string" ||
           typeof corrected !== "string" ||
@@ -205,7 +205,8 @@ export function creerGestionnaire(
             typeof m.length === "number" &&
             typeof m.rule?.id === "string",
         );
-        const analysis = analyze(original, corrected, validMatches);
+        // Occasions du moteur (#110) : validées par `analyze`.
+        const analysis = analyze(original, corrected, validMatches, occasions);
         // L'état des règles est mis à jour ici ; le serveur décide de ce qui
         // s'affiche près du bouton Copier (astuce, choix à deux formes, réussite).
         // Une question de révision déjà posée pendant l'attente tient lieu de
@@ -347,8 +348,7 @@ export function creerGestionnaire(
       }
 
       try {
-        const matches = await correcteur.check(text);
-        return json({ matches }, headers);
+        return json(await correcteur.check(text), headers);
       } catch (error) {
         // Message filtré : une erreur du correcteur pourrait citer le texte contrôlé.
         console.error(`[Grammar] Check failed: ${messageSansEntree(error)}`);

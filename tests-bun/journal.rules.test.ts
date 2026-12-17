@@ -766,6 +766,56 @@ describe("Journal — emplois corrects (issue #60)", () => {
   });
 });
 
+describe("Journal — occasions d'accord sujet-verbe du moteur (#110)", () => {
+  const SV = "ACCORD_SUJET_VERBE";
+  const FAUTIF = "Les rues était calmes.";
+  const faute = {
+    message: "Accord",
+    shortMessage: "",
+    offset: 9,
+    length: 5,
+    replacements: [{ value: "étaient" }],
+    rule: { id: "ACCORD_SUJET_VERBE", notion: SV },
+  };
+  const occasion = (offset: number, length: number, ok: boolean) => ({
+    notion: SV,
+    offset,
+    length,
+    ok,
+  });
+  const fauter = (journal: Journal, at: number) =>
+    journal.record(
+      analyze(FAUTIF, "Les rues étaient calmes.", [faute], [occasion(9, 5, false)]),
+      at,
+      { original: FAUTIF },
+    );
+  const employer = (journal: Journal, at: number) => {
+    const texte = "Ils mangent.";
+    return journal.record(analyze(texte, texte, [], [occasion(4, 7, true)]), at, {
+      original: texte,
+    });
+  };
+
+  it("une occasion juste compte comme un emploi ; l'acquisition suit la règle des paires", async () => {
+    const journal = await ouvrirJournal(":memory:");
+    for (let i = 0; i < SEUILS.signalementOccurrences; i++) await fauter(journal, jour(0) + i);
+    expect(await regle(journal, SV)).toMatchObject({ state: "signalee", correctUses: 0 });
+    // Des textes sans occasion juste ne suffisent pas, même après le délai.
+    for (let i = 0; i < SEUILS.acquisitionTextesMin; i++) {
+      await corriger(journal, SANS_FAUTE, jour(SEUILS.acquisitionJoursSansFaute + i));
+    }
+    expect(await regle(journal, SV)).toMatchObject({ state: "signalee" });
+    const n = SEUILS.acquisitionEmploisMin;
+    for (let i = 1; i < n; i++) expect((await employer(journal, jour(i))).reussites).toEqual([]);
+    expect(await regle(journal, SV)).toMatchObject({ correctUses: n - 1 });
+    const dernier = jour(SEUILS.acquisitionJoursSansFaute + 10);
+    expect((await employer(journal, dernier)).reussites).toEqual([
+      { ruleKey: SV, titre: FICHES.ACCORD_SUJET_VERBE.titre },
+    ]);
+    expect(await regle(journal, SV)).toMatchObject({ state: "acquise", acquiredAt: dernier });
+  });
+});
+
 describe("Journal — tendance d'une règle (issue #63)", () => {
   const REMPLISSAGE =
     "Le rapport avance bien et toute cette équipe reste contente du travail accompli. ".repeat(14);

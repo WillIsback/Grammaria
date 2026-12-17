@@ -7,9 +7,9 @@
 //!
 //! - `correcteur_prechauffer` charge les données (lexique, règles) une fois,
 //!   pendant que l'utilisateur tape, et rend les mesures du chargement ;
-//! - `correcteur_controler` rend les détections d'un texte, au format de la
-//!   réponse de POST /api/check (tableau `matches`, positions en unités
-//!   UTF-16 comme en JavaScript).
+//! - `correcteur_controler` rend les détections d'un texte et ses occasions
+//!   d'emploi (#110), au format de la réponse de POST /api/check (objet
+//!   `{matches, occasions}`, positions en unités UTF-16 comme en JavaScript).
 //!
 //! Les données (`lt/` : règles et dictionnaires de LanguageTool, lus tels
 //! quels ; `grammaria/` : règles propres au moteur et profil) sont des
@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use grammaria_rc::api::{Engine, OffsetUnit};
+use grammaria_rc::api::{CheckOptions, Engine, OffsetUnit};
 use serde::Serialize;
 use serde_json::value::RawValue;
 use tauri::State;
@@ -148,14 +148,18 @@ fn taille_dossier(dossier: &Path) -> u64 {
         .sum()
 }
 
-/// Détections de `texte`, en JSON (tableau `matches`).
+/// Détections et occasions de `texte`, en JSON (`{"matches":[…],"occasions":[…]}`).
 fn controler(interne: &Interne, texte: &str) -> Result<String, String> {
     if texte.encode_utf16().count() > LONGUEUR_MAX {
         return Err("Texte trop long pour le correcteur grammatical.".into());
     }
     let (moteur, _) = interne.moteur()?;
-    // Règles de style comprises, comme LanguageTool par défaut.
-    Ok(moteur.check_json(texte, true, OffsetUnit::Utf16))
+    // Règles de style comprises, comme LanguageTool par défaut ; occasions sans texte (#110).
+    let options = CheckOptions {
+        style: true,
+        occasions: true,
+    };
+    Ok(moteur.check_json_with(texte, &options, OffsetUnit::Utf16))
 }
 
 /// Exécute `tache` hors du fil principal ; un panic du moteur devient une erreur.
@@ -179,7 +183,7 @@ pub async fn correcteur_prechauffer(
     .await
 }
 
-/// Détections de `texte` au format de POST /api/check.
+/// Détections et occasions de `texte` au format de POST /api/check.
 #[tauri::command]
 pub async fn correcteur_controler(
     etat: State<'_, Correcteur>,
@@ -244,19 +248,29 @@ mod tests {
             charge: Mutex::new(None),
         };
         // « 😀 » compte pour deux unités UTF-16, « é » pour une.
-        let texte = "Génial 😀 ! Je mange un pomme.";
+        let texte = "Génial 😀 ! Je mange un pomme. Ils mangent.";
         let json = controler(&interne, texte).unwrap();
-        let matches: serde_json::Value = serde_json::from_str(&json).unwrap();
-        let accord = matches
+        let reponse: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let unites: Vec<u16> = texte.encode_utf16().collect();
+        let extrait = |v: &serde_json::Value| {
+            let debut = v["offset"].as_u64().unwrap() as usize;
+            let longueur = v["length"].as_u64().unwrap() as usize;
+            String::from_utf16_lossy(&unites[debut..debut + longueur])
+        };
+        // Occasion d'accord sujet-verbe (#110) : notion et position, sans texte.
+        let occasions = reponse["occasions"].as_array().unwrap();
+        assert!(
+            occasions.iter().any(|o| extrait(o) == "mangent"
+                && o["ok"] == true
+                && o["notion"] == "ACCORD_SUJET_VERBE"
+                && o.as_object().unwrap().len() == 4),
+            "{json}"
+        );
+        let accord = reponse["matches"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|m| {
-                let debut = m["offset"].as_u64().unwrap() as usize;
-                let longueur = m["length"].as_u64().unwrap() as usize;
-                let unites: Vec<u16> = texte.encode_utf16().collect();
-                String::from_utf16_lossy(&unites[debut..debut + longueur]).contains("pomme")
-            })
+            .find(|m| extrait(m).contains("pomme"))
             .unwrap_or_else(|| panic!("« un pomme » non détecté : {json}"));
         assert!(accord["rule"]["id"].is_string());
         assert!(accord["replacements"].is_array());
@@ -264,6 +278,9 @@ mod tests {
         // Second appel : le moteur chargé est réutilisé.
         let (_, mesures) = interne.moteur().unwrap();
         assert!(mesures.donnees_octets > 1_000_000);
-        assert_eq!(controler(&interne, "").unwrap(), "[]");
+        assert_eq!(
+            controler(&interne, "").unwrap(),
+            r#"{"matches":[],"occasions":[]}"#
+        );
     }
 }

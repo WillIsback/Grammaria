@@ -19,7 +19,7 @@ const PAGE = "tauri://localhost/";
 const attendre = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function bureau(
-  options: OptionsSimulation & { check?: (text: string) => Promise<unknown[]> } = {},
+  options: OptionsSimulation & { check?: (text: string) => Promise<unknown> } = {},
 ) {
   const tauri = tauriSimule(options);
   const journal = await Journal.ouvrir(creerPiloteTauri(tauri.api.invoke));
@@ -28,9 +28,9 @@ async function bureau(
     journal,
     correcteur: {
       check: (options.check ??
-        (async (text: string) => [
-          { offset: 0, length: text.length, message: "m", rule: { id: "R" } },
-        ])) as never,
+        (async (text: string) => ({
+          matches: [{ offset: 0, length: text.length, message: "m", rule: { id: "R" } }],
+        }))) as never,
     },
     modele: { pauseAnnulationMs: 5 },
   });
